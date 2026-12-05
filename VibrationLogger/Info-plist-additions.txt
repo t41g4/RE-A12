@@ -1,0 +1,6 @@
+Xcode: ターゲット > Info タブ に次の2つを追加（値は日本語の説明文）
+
+NSBluetoothAlwaysUsageDescription
+  振動ロガー（ESP32）と Bluetooth で通信するために使います。
+NSLocationWhenInUseUsageDescription
+  走行区間の発進・停止と走行距離を GPS で検出するために使います。

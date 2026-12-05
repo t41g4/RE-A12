@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>車両管理システム - 車両詳細</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <h1>車両管理システム</h1>
+  <button class="logout-btn" onclick="handleLogout()">ログアウト</button>
+</header>
+
+<main>
+  <button class="back-btn" onclick="window.location.href='list.html'">← 一覧に戻る</button>
+
+  <div class="detail-card">
+    <h3>車両情報</h3>
+    <div class="detail-row">
+      <span class="key">車両ID</span>
+      <span class="val" id="d-id"></span>
+    </div>
+    <div class="detail-row">
+      <span class="key">ステータス</span>
+      <span class="val" id="d-status"></span>
+    </div>
+    <div class="detail-row">
+      <span class="key">貸出</span>
+      <span class="val" id="d-lending"></span>
+    </div>
+    <div class="detail-row">
+      <span class="key">理由</span>
+      <span class="val" id="d-reason"></span>
+    </div>
+    <div class="detail-row">
+      <span class="key">振動レベル</span>
+      <span class="val" id="d-vibration"></span>
+    </div>
+    <div class="detail-row">
+      <span class="key">ユーザー申告</span>
+      <span class="val" id="d-report"></span>
+    </div>
+    <div class="detail-row">
+      <span class="key">最終同期</span>
+      <span class="val" id="d-synced"></span>
+    </div>
+    <div class="detail-row">
+      <span class="key">最終点検</span>
+      <span class="val" id="d-maintenance"></span>
+    </div>
+  </div>
+
+  <!-- 点検結果の登録（システムが管理する車両）。端末の異常保持・保守チケット・貸出状態をまとめて解除する -->
+  <div class="restore-area restore-form" id="restore-area" style="display:none;">
+    <p>
+      <strong id="restore-title">要メンテナンス</strong>
+      <span id="restore-sub">点検が終わったら、点検結果を登録して復旧してください</span>
+    </p>
+    <div class="ticket-row" id="ticket-info"></div>
+    <div class="form-row">
+      <label for="true-state">点検結果</label>
+      <select id="true-state"></select>
+    </div>
+    <label class="check"><input type="checkbox" id="mount-checked"> センサーの取り付け（向き・緩み）を確認した</label>
+    <label class="check"><input type="checkbox" id="clip-checked"> 記録データの振り切れ（飽和）がないことを確認した</label>
+    <div class="form-row">
+      <label for="notes">メモ（任意）</label>
+      <input type="text" id="notes" placeholder="例：後輪チューブ交換">
+    </div>
+    <label class="check sub"><input type="checkbox" id="force-available"> 端末の解除を待たずに貸出可能に戻す（端末が故障・取り外し中のときだけ）</label>
+    <div class="form-actions">
+      <span class="form-error" id="restore-error"></span>
+      <button class="btn-restore" id="restore-btn" onclick="restore()">点検完了・復旧する</button>
+    </div>
+  </div>
+
+  <!-- 従来の車両（システム未導入）。これまでどおり直接「正常」に戻す -->
+  <div class="restore-area" id="legacy-restore-area" style="display:none;">
+    <p>
+      <strong>要メンテナンス</strong>
+      点検完了後、ステータスを正常に戻してください（端末未導入の車両）
+    </p>
+    <button class="btn-restore" id="legacy-restore-btn" onclick="restoreLegacy()">点検完了・復旧する</button>
+  </div>
+
+  <!-- 解除待ち・中度など、案内だけ出す -->
+  <div class="info-area" id="info-area" style="display:none;"></div>
+
+  <div class="restored-msg" id="restored-msg">
+    <strong id="restored-title">復旧完了</strong>
+    <span id="restored-body">ステータスを正常に更新しました</span>
+  </div>
+</main>
+
+<script type="module" src="js/detail.js"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+ファーム v4.2.0 の BLE 通知（STATUS）を iPhone で有効にするための修正（2か所）。
+症状: アプリに「STATUS通知を有効にできませんでした［The attribute could not be found］」と出る。
+原因: Arduino コア 3.x で、通知の設定（CCCD / BLE2902）が付かない。
+取得・記録・受入判定には影響しない（BLE の部分のみ）。
+
+■ 1か所目: ファイル冒頭（#include "esp_timer.h" の下）
+  検索語: #include <BLE2902.h>
+
+  【今】
+    #if ESP_ARDUINO_VERSION_MAJOR < 3
+      #include <BLE2902.h>          // D-1: core 2.x は CCCD を自動生成しない
+    #endif
+
+  【直す】
+    #if __has_include(<BLE2902.h>)
+      #include <BLE2902.h>          // D-1: CCCD（通知のオン/オフ設定）に必要
+      #define HAVE_BLE2902 1
+    #endif
+
+■ 2か所目: setup() の中（pStatusChar を作った直後）
+  検索語: pStatusChar->addDescriptor
+
+  【今】
+    #if ESP_ARDUINO_VERSION_MAJOR < 3
+      pStatusChar->addDescriptor(new BLE2902());   // D-1: これが無いと notify が飛ばない
+    #endif
+
+  【直す】
+    #ifdef HAVE_BLE2902
+      if (pStatusChar->getDescriptorByUUID(BLEUUID((uint16_t)0x2902)) == nullptr) {
+        pStatusChar->addDescriptor(new BLE2902());   // D-1: これが無いと notify が飛ばない
+      }
+    #endif
+
+書き込み後: iPhone の Bluetooth をオフ→オンにして、アプリを開き直す。
