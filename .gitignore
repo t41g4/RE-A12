@@ -17,6 +17,9 @@ processed/
 secrets.h
 *serviceAccount*.json
 *-firebase-adminsdk-*.json
+# 既存の実装 v2.2 の秘密のファイル（T59、ADR-041）
+sa.json
+**/dashboard/config.js
 
 # ビルド・実行で作られるもの
 .pio/
