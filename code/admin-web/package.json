@@ -1,0 +1,10 @@
+{
+  "name": "re-a12-admin-web",
+  "private": true,
+  "description": "要メンテ車両 管理Web（T43）。ビルドなしの素の HTML と JavaScript。package.json はテストを動かすためだけに置く",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "serve": "python3 -m http.server 8000"
+  }
+}
