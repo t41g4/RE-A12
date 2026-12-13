@@ -20,6 +20,8 @@ secrets.h
 # 既存の実装 v2.2 の秘密のファイル（T59、ADR-041）
 sa.json
 **/dashboard/config.js
+# 管理Web の Firebase の設定（T43。見本の config.example.js だけを入れる）
+code/admin-web/config.js
 
 # ビルド・実行で作られるもの
 .pio/
