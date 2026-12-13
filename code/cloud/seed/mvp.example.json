@@ -1,0 +1,48 @@
+{
+  "_note": "MVP のデモの初期データの見本（架空のステーション。資料17 DT-02、ADR-036）。位置は仮の値なので、デモの場所に合わせて直す。実車は V-0001 の1台、V-9001〜はマップに出すだけのダミー（借りられない）",
+  "config": {},
+  "stations": [
+    {
+      "id": "ST-01",
+      "name": "デモ駅前",
+      "lat": 35.0,
+      "lng": 135.0,
+      "dummy": false
+    },
+    {
+      "id": "ST-02",
+      "name": "デモ公園",
+      "lat": 35.003,
+      "lng": 135.004,
+      "dummy": false
+    },
+    {
+      "id": "ST-03",
+      "name": "デモ図書館",
+      "lat": 34.997,
+      "lng": 135.005,
+      "dummy": true
+    }
+  ],
+  "vehicles": [
+    {
+      "id": "V-0001",
+      "stationId": "ST-01"
+    },
+    {
+      "id": "V-9001",
+      "stationId": "ST-01",
+      "dummy": true
+    },
+    {
+      "id": "V-9002",
+      "stationId": "ST-02",
+      "dummy": true
+    },
+    {
+      "id": "V-9003",
+      "stationId": "ST-03",
+      "dummy": true
+    }
+  ]
+}

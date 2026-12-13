@@ -1,0 +1,29 @@
+rules_version = '2';
+// RE-A12 の Firestore のルール（資料25 6章、資料21 8.3、資料27 3.3）
+// 書き込みはどこにも許さない。状態を変えるのは Cloud Functions（Admin SDK はルールを通らない）とスクリプトだけ。
+// 読み取りは役割（カスタムクレーム role）で許す。何もしなければ拒否から始まる。
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function role() { return request.auth != null ? request.auth.token.get('role', null) : null; }
+    function isRider()  { return role() == 'rider'; }
+    function isStaff()  { return role() in ['staff', 'admin']; }
+    function isOps()    { return role() in ['staff', 'viewer', 'admin']; }
+    function anyRole()  { return role() in ['rider', 'staff', 'viewer', 'admin']; }
+    function mine()     { return isRider() && resource.data.uid == request.auth.uid; }
+
+    match /stations/{id}       { allow read: if anyRole(); }
+    match /vehicles/{id}       { allow read: if anyRole(); }
+    match /vehicleOps/{id}     { allow read: if isOps(); }
+    match /devices/{id}        { allow read: if isStaff(); }
+    match /deviceBeats/{id}    { allow read: if false; }
+    match /reservations/{id}   { allow read: if isStaff() || mine(); }
+    match /rentalRequests/{id} { allow read: if isStaff(); }
+    match /uses/{id}           { allow read: if isStaff() || mine(); }
+    match /results/{id}        { allow read: if isOps(); }
+    match /tickets/{id}        { allow read: if isOps(); }
+    match /answers/{id}        { allow read: if isOps(); }
+    match /events/{id}         { allow read: if isOps(); }
+    match /inspections/{id}    { allow read: if isOps(); }
+    match /config/{id}         { allow read: if isStaff(); }
+  }
+}
