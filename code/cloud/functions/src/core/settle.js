@@ -47,7 +47,7 @@ function maintFromPending(w, trigger, refs) {
  * @param {object} w 作業場（w.b を書き換え、w.plan に書くことを足す）
  */
 function settle(w) {
-  const { b, now, cfg, plan } = w;
+  const { b, now, plan } = w;
   const o = b.ops;
 
   // ① 予約の期限

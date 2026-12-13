@@ -3,7 +3,7 @@
 "use strict";
 
 const { STATUS, ACTOR } = require("./codes");
-const { transition, changeMarks, syncVehicle } = require("./transition");
+const { transition, syncVehicle } = require("./transition");
 const { openTicket } = require("./tickets");
 const { countUnreachable } = require("./settle");
 const { ms, addSec, iso } = require("./work");
