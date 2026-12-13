@@ -37,3 +37,10 @@ node_modules/
 Thumbs.db
 .vscode/
 .idea/
+# クラウド（T42）。プロジェクトの ID と、エミュレータ用の試験の秘密の値
+code/cloud/.firebaserc
+code/cloud/old-project/.firebaserc
+**/.secret.local
+firebase-debug*.log
+firestore-debug*.log
+ui-debug*.log

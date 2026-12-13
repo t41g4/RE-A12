@@ -33,9 +33,9 @@ python3 -m http.server 8000
 
 1. `config.example.js` を `config.js` に写し、値を入れる（`config.js` は `.gitignore` に入れてあり、公開リポジトリに置かない）
 2. エミュレータにつなぐときは `emulator` の行を生かす。`projectId` を `demo-` で始まる名前にすると、本物のプロジェクトなしで試せる
-3. 役割はカスタムクレーム `role`（`staff`・`viewer`・`admin`）。付け方はクラウドのスクリプト（T42）
+3. 役割はカスタムクレーム `role`（`staff`・`viewer`・`admin`）。付け方は `code/cloud/scripts/set_role.js`（T42）
 
-- 関数（`startInspection` など）は T42 で作る。T42 ができるまでは、エミュレータにつないでも操作は失敗する（ログインと役割の確かめまでは試せる）
+- 関数（`startInspection` など）は T42 で `code/cloud/` に作った。エミュレータで試すときは、`code/cloud` で `firebase emulators:start --only auth,functions,firestore --project demo-re-a12` を動かす（`code/cloud/README.md`）
 - 本番の公開（Firebase Hosting）では `config.js` を必ず置く（置かないとデモデータで動いてしまう。見出しの帯に「デモデータ」と出るのでわかる）
 
 ## 関数に渡す値（T42 との約束）

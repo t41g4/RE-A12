@@ -1,0 +1,84 @@
+{
+  "_note": "鍵と印の見本の値（資料29 7.4、資料21 4.1）。Python の hmac で別に計算した。デバイス（T41）・登録のスクリプト・クラウドのテストで同じ値になることを確かめる。試験用の親の鍵は本物と別の値",
+  "masterKeyHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "cases": [
+    {
+      "dev": "DEV-0001",
+      "keyVersion": 1,
+      "deviceKey": "e9348dc2365b8762021b005b9ad970a083b97704fde6be86cbf94009062b4d9a",
+      "wifiToken": "f1d527fad825c8b927eeab25ad4b2fd41d7716bb32b33b187188ce80d41053e0",
+      "r": "{\"fmt\":1,\"dev\":\"DEV-0001\",\"seq\":7,\"use\":\"AbCdEfGhIjKlMnOpQrSt\",\"j\":\"A\",\"tdev\":-12.3,\"trng\":4.5,\"qc\":{\"drop\":0,\"clip\":0.0,\"g\":9.81,\"stuck\":0,\"nmove\":24,\"savef\":0},\"bat\":null,\"cfg\":\"C-test\",\"fw\":\"1.0.0-test\",\"lost\":0}",
+      "resultSig": "b0dcfb53c0682dd23e494431ff1073ca3dddfce706f2be0ba81547d814869813",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "cmd": [
+        {
+          "t": "start",
+          "id": "AbCdEfGhIjKlMnOpQrSt",
+          "sig": "0a1bd664ed611c4617eb98d2c0688e0a37660c720c1eb888ec8af0d4fb3a9a41"
+        },
+        {
+          "t": "return",
+          "id": "AbCdEfGhIjKlMnOpQrSt",
+          "sig": "12262f553a6ca3d4b4d79ccc28d2156a9fcb4351d0605d1733917f4b2a4d4b51"
+        },
+        {
+          "t": "ack",
+          "id": "DEV-0001-7",
+          "sig": "9e1a255d11f48c17f8072d1e90b9267c404ab7ad0a001f3b5e45b315aa40f33d"
+        }
+      ]
+    },
+    {
+      "dev": "DEV-0002",
+      "keyVersion": 1,
+      "deviceKey": "747a04399f3f8cb0b39bc76e10bc66c7e8bcc69455c71c2cc20bdd8ad32c5f2c",
+      "wifiToken": "a8d6e5dd44749a7db32a0bc75e82ad26403423b52ddf14581fe329ec58045bdd",
+      "r": "{\"fmt\":1,\"dev\":\"DEV-0002\",\"seq\":7,\"use\":\"AbCdEfGhIjKlMnOpQrSt\",\"j\":\"A\",\"tdev\":-12.3,\"trng\":4.5,\"qc\":{\"drop\":0,\"clip\":0.0,\"g\":9.81,\"stuck\":0,\"nmove\":24,\"savef\":0},\"bat\":null,\"cfg\":\"C-test\",\"fw\":\"1.0.0-test\",\"lost\":0}",
+      "resultSig": "ad0e0952332c972101c980b5e719c07e9e0413b377e341fa5b9c8d0353e5ba24",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "cmd": [
+        {
+          "t": "start",
+          "id": "AbCdEfGhIjKlMnOpQrSt",
+          "sig": "5f9ee78cf9c84cc5cf4c5159e76b97484d91cceeab86c05a36c3df36dc0d4238"
+        },
+        {
+          "t": "return",
+          "id": "AbCdEfGhIjKlMnOpQrSt",
+          "sig": "77a1f93a12d8125ba5303520f81c8a85a077471fbf85ed646dda9f09eb8700de"
+        },
+        {
+          "t": "ack",
+          "id": "DEV-0002-7",
+          "sig": "f00da99f8e2b2dc55d079a5fa99a95a79079f0e50afde2eda8913715290ae57f"
+        }
+      ]
+    },
+    {
+      "dev": "DEV-0001",
+      "keyVersion": 2,
+      "deviceKey": "a0bcd77bb1a999ef3a5165bf2f987e178a3e27871e65cbd61dcbf133fd7f5444",
+      "wifiToken": "f273757e866a44162ad4bff2c671d920a725fb2509c1c9ad04e7949b1d716fd6",
+      "r": "{\"fmt\":1,\"dev\":\"DEV-0001\",\"seq\":7,\"use\":\"AbCdEfGhIjKlMnOpQrSt\",\"j\":\"A\",\"tdev\":-12.3,\"trng\":4.5,\"qc\":{\"drop\":0,\"clip\":0.0,\"g\":9.81,\"stuck\":0,\"nmove\":24,\"savef\":0},\"bat\":null,\"cfg\":\"C-test\",\"fw\":\"1.0.0-test\",\"lost\":0}",
+      "resultSig": "782fb610e77206bdca97e0a539d2981bbe2c84ff0097df104bd372b26f265a6d",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "cmd": [
+        {
+          "t": "start",
+          "id": "AbCdEfGhIjKlMnOpQrSt",
+          "sig": "866c974ea28f729e8a4e66efe84e756e59222da73ee028fbbe8adefc43ec8f44"
+        },
+        {
+          "t": "return",
+          "id": "AbCdEfGhIjKlMnOpQrSt",
+          "sig": "e61f3234a254abd6bf6fa43bd2e3ddbd979cedf7cb9d70d205f21fa48111f921"
+        },
+        {
+          "t": "ack",
+          "id": "DEV-0001-7",
+          "sig": "fdc079c890334bf26586e0382ea544bdea0e34639d65597ab01c04b47887e3a1"
+        }
+      ]
+    }
+  ]
+}

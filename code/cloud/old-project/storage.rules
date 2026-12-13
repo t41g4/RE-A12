@@ -1,0 +1,9 @@
+rules_version = '2';
+// 今の（v2.2 の）Firebase プロジェクトの Storage も、止める前にすべて拒否にする（資料04 K-081）
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "re-a12-functions",
+  "description": "要メンテ車両 自動検知システムのクラウド（Cloud Functions）。T42",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "engines": { "node": "22" },
+  "scripts": {
+    "test": "node --test test/core/*.test.js test/flow/*.test.js",
+    "test:emulator": "firebase emulators:exec --only firestore --project demo-re-a12 \"node --test test/emulator/*.test.js\"",
+    "serve": "firebase emulators:start --only auth,functions,firestore --project demo-re-a12",
+    "deploy": "firebase deploy --only functions,firestore"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.6.0",
+    "firebase-functions": "^7.4.0"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "firebase": "^12.6.0"
+  }
+}
