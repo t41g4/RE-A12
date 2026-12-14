@@ -2,8 +2,10 @@
 // SA-03 ステーションの詳細と車両の一覧、SA-04 予約の確認、SA-17 車両番号で借りる（資料38 4.3・4.4・4.18）。
 
 import SwiftUI
+import UIKit
 
-/// SA-03 ステーションの詳細と車両の一覧
+/// SA-03 ステーションの詳細と車両の一覧（資料38 4.3）。
+/// 上にステーションの画像（デモ用の絵。他社の写真は使わない）。開いたときは全画面、下げると半分、さらに下げると閉じる
 struct StationSheet: View {
     @EnvironmentObject var session: AppSession
     @EnvironmentObject var store: DataStore
@@ -13,53 +15,57 @@ struct StationSheet: View {
     var body: some View {
         let list = store.vehicles(at: station.id)
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("St \(station.id)").font(.subheadline).foregroundStyle(Theme.ink)
-                        Text(station.name).font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
+            VStack(spacing: 0) {
+                StationPhoto(station: station) { session.selectedStation = nil }
+                Capsule().fill(Theme.line).frame(width: 52, height: 6).padding(.top, 10)
+
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("St No.\(station.id)").font(.subheadline).foregroundStyle(Theme.ink)
+                            Text(station.name).font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
+                        }
+                        Spacer()
+                        Image(systemName: "star.fill")   // お気に入り（見た目だけ）
+                            .font(.title2).foregroundStyle(Theme.line)
+                            .frame(width: 52, height: 52)
+                            .overlay(Circle().stroke(Theme.line, lineWidth: 2))
                     }
-                    Spacer()
-                    Image(systemName: "star.fill")   // お気に入り（見た目だけ）
-                        .font(.title2).foregroundStyle(Theme.line)
-                        .frame(width: 52, height: 52)
-                        .overlay(Circle().stroke(Theme.line, lineWidth: 2))
-                }
 
-                HStack(spacing: 4) {
-                    stat("利用可能", icon: "bicycle", value: "\(list.count)", unit: "台")
-                    stat("", icon: "bolt.horizontal", value: "非対応", unit: "")
-                    stat("返却可能", icon: nil, value: "—", unit: "台")
-                }
+                    counts(available: list.count)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("デモ用のステーション（住所はありません）", systemImage: "mappin.circle.fill")
-                        .foregroundStyle(Theme.link)
-                    Label("営業時間：24h", systemImage: "clock.fill").foregroundStyle(Theme.ink)
-                    Text("運営会社：デモ").foregroundStyle(Theme.ink).padding(.leading, 4)
-                }
-                .font(.subheadline)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("デモ用のステーション（住所はありません）", systemImage: "mappin.circle.fill")
+                            .foregroundStyle(Theme.link)
+                        Label("営業時間：24h", systemImage: "clock.fill").foregroundStyle(Theme.ink)
+                        Text("運営会社：デモ").foregroundStyle(Theme.ink).padding(.leading, 4)
+                    }
+                    .font(.subheadline)
 
-                Text("このステーションで返却予約する")   // 見た目だけ
-                    .font(.headline).foregroundStyle(Theme.gray)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(Capsule().fill(Theme.line))
+                    Text("このステーションで返却予約する")   // 見た目だけ
+                        .font(.headline).foregroundStyle(Theme.gray)
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .background(Capsule().fill(Theme.line))
+                }
+                .padding(20)
 
                 HStack(spacing: 0) {
                     tabItem("すべて", 0)
                     tabItem("自転車", 1, icon: "bicycle")
-                    tabItem("電動サイクル", 2, icon: "bolt.horizontal")
+                    tabItem("電動サイクル", 2, icon: "bicycle", bolt: true)
                 }
 
-                SectionTitle(text: "自転車")
-                if list.isEmpty || tab == 2 {
-                    Text("今、借りられる車両はありません").font(.subheadline).foregroundStyle(Theme.gray)
-                        .frame(maxWidth: .infinity, minHeight: 80)
-                } else {
-                    ForEach(list) { v in vehicleRow(v) }
+                VStack(alignment: .leading, spacing: 16) {
+                    SectionTitle(text: "自転車")
+                    if list.isEmpty || tab == 2 {
+                        Text("今、借りられる車両はありません").font(.subheadline).foregroundStyle(Theme.gray)
+                            .frame(maxWidth: .infinity, minHeight: 80)
+                    } else {
+                        ForEach(list) { v in vehicleRow(v) }
+                    }
                 }
+                .padding(20)
             }
-            .padding(20)
         }
         .background(Theme.paper)
         .sheet(item: $session.reserveTarget) { v in
@@ -67,24 +73,66 @@ struct StationSheet: View {
         }
     }
 
-    private func stat(_ title: String, icon: String?, value: String, unit: String) -> some View {
+    /// 台数の帯：左に「利用可能 ◯台 ┊ 電動 非対応」、右に「返却可能 ◯台」（HELLO CYCLING と同じ並び）
+    private func counts(available: Int) -> some View {
         HStack(spacing: 6) {
-            if !title.isEmpty { Text(title).font(.caption.weight(.semibold)) }
-            if let icon { Image(systemName: icon).font(.subheadline) }
-            Spacer(minLength: 2)
-            Text(value).font(value.count > 2 ? .caption.weight(.bold) : .title2.weight(.bold))
-            if !unit.isEmpty { Text(unit).font(.caption) }
+            HStack(spacing: 6) {
+                Text("利用可能").font(.caption.weight(.bold)).lineLimit(1).fixedSize()
+                Image(systemName: "bicycle").font(.subheadline)
+                Spacer(minLength: 2)
+                count("\(available)")
+                Rectangle()
+                    .fill(Theme.gray.opacity(0.6))
+                    .frame(width: 1, height: 28)
+                    .padding(.horizontal, 2)
+                eBikeIcon
+                Text("非対応").font(.caption.weight(.bold)).lineLimit(1).fixedSize()
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(countBackground)
+
+            HStack(spacing: 4) {
+                Text("返却可能").font(.caption.weight(.bold)).lineLimit(1).fixedSize()
+                Spacer(minLength: 2)
+                count("—")
+            }
+            .padding(.horizontal, 10)
+            .frame(width: 108)
+            .frame(minHeight: 52)
+            .background(countBackground)
         }
         .foregroundStyle(Theme.ink)
-        .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 48)
-        .background(Color(red: 0.92, green: 0.93, blue: 0.95))
     }
 
-    private func tabItem(_ title: String, _ i: Int, icon: String? = nil) -> some View {
+    private func count(_ n: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 2) {
+            Text(n).font(.title2.weight(.bold))
+            Text("台").font(.caption2)
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+
+    private var eBikeIcon: some View {
+        Image(systemName: "bicycle")
+            .font(.subheadline)
+            .overlay(alignment: .topTrailing) {
+                Image(systemName: "bolt.fill").font(.system(size: 8)).offset(x: 4, y: -4)
+            }
+    }
+
+    private var countBackground: some View {
+        Color(red: 0.92, green: 0.93, blue: 0.95)
+    }
+
+    private func tabItem(_ title: String, _ i: Int, icon: String? = nil, bolt: Bool = false) -> some View {
         Button { tab = i } label: {
             HStack(spacing: 4) {
-                if let icon { Image(systemName: icon) }
-                Text(title)
+                if let icon {
+                    if bolt { eBikeIcon } else { Image(systemName: icon) }
+                }
+                Text(title).lineLimit(1).minimumScaleFactor(0.8)
             }
             .font(.subheadline.weight(.bold))
             .foregroundStyle(tab == i ? Theme.ink : Theme.gray)
@@ -115,6 +163,58 @@ struct StationSheet: View {
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.white))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line, lineWidth: 1.5))
+    }
+}
+
+/// ステーションの画像。アプリに入れた `station-<番号>.jpg`（code/demo-app/DemoApp/StationPhotos）を出す。
+/// なければ色の帯と自転車のアイコン。左上に運営者の印（デモ）、右上に閉じる
+struct StationPhoto: View {
+    let station: Station
+    let onClose: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Group {
+                if let img = StationPhoto.image(for: station.id) {
+                    Image(uiImage: img).resizable().scaledToFill()
+                } else {
+                    ZStack {
+                        LinearGradient(colors: [Theme.checkPale, Theme.paper], startPoint: .top, endPoint: .bottom)
+                        Image(systemName: "bicycle").font(.system(size: 72)).foregroundStyle(Theme.gray)
+                    }
+                }
+            }
+            .frame(height: 250)
+            .frame(maxWidth: .infinity)
+            .clipped()
+
+            HStack(alignment: .top) {
+                VStack(spacing: 0) {
+                    Image(systemName: "bicycle").font(.title2.weight(.bold))
+                    Text("DEMO").font(.caption.weight(.heavy))
+                }
+                .foregroundStyle(.white)
+                .frame(width: 66, height: 66)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.yellow))
+                Spacer()
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 50, height: 50)
+                        .background(Circle().fill(Theme.navy.opacity(0.85)))
+                }
+                .accessibilityLabel("閉じる")
+            }
+            .padding(14)
+        }
+    }
+
+    static func image(for stationId: String) -> UIImage? {
+        if let url = Bundle.main.url(forResource: "station-\(stationId)", withExtension: "jpg") {
+            return UIImage(contentsOfFile: url.path)
+        }
+        return UIImage(named: "station-\(stationId)")
     }
 }
 

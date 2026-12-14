@@ -17,7 +17,7 @@ HELLO CYCLING のアプリの流れを参考にした独自のデモで、運営
    - Action：**Reference files in place**（写しを作らない。こうすると `git pull` だけで直しが Xcode に届く。写しを作ると、リポジトリを新しくしても Xcode の中は古いまま）
    - Groups：Create folders
    - Targets：**アプリのターゲットにチェック**
-   - 入れたら TARGETS → Build Phases → **Compile Sources に `.swift` が12個あるか**確かめる。ターゲットに入っていないとビルドは通るが中身が空のアプリになり、iPhone に入れるときに「not a valid bundle」「main executable could not be determined」で止まる
+   - 入れたら TARGETS → Build Phases → **Compile Sources に `.swift` が12個あるか**、**Copy Bundle Resources に `station-ST-01.jpg` などがあるか**確かめる。ターゲットに入っていないとビルドは通るが中身が空のアプリになり、iPhone に入れるときに「not a valid bundle」「main executable could not be determined」で止まる
 5. TARGETS →
    - General → Minimum Deployments：iOS 17.0
    - Info → + で次の2つを足す（値は日本語の説明文）
@@ -87,6 +87,8 @@ HELLO CYCLING のアプリの流れを参考にした独自のデモで、運営
 | `Views/ReserveViews.swift` | SA-03 ステーションの詳細、SA-04 予約の確認、SA-17 車両番号で借りる |
 | `Views/RideViews.swift` | SA-09〜SA-15（貸出の準備中・貸出前の確認・利用中・返却・フォーム・精算・申告） |
 | `Views/MenuViews.swift` | SA-16 メニュー、デモの操作 |
+| `StationPhotos/station-<番号>.jpg` | ステーションのシートの上に出す画像（デモ用の絵）。写真に差し替えるときは同じ名前で置く |
+| `../tools/make_station_photos.py` | デモ用の絵を作る（`pip install cairocffi pillow`、`python3 code/demo-app/tools/make_station_photos.py code/demo-app/DemoApp/StationPhotos`） |
 
 ## 6. まだのこと
 

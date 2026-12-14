@@ -8,6 +8,8 @@ struct HomeView: View {
     @EnvironmentObject var session: AppSession
     @EnvironmentObject var store: DataStore
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
+    /// ステーションのシートの高さ。開いたときは全画面、下げると半分、さらに下げると閉じる（資料38 4.3）
+    @State private var stationDetent: PresentationDetent = .large
 
     var body: some View {
         ZStack {
@@ -32,8 +34,13 @@ struct HomeView: View {
         }
         .sheet(item: $session.selectedStation) { st in
             StationSheet(station: st)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
+                .presentationDetents([.fraction(0.5), .large], selection: $stationDetent)
+                .presentationDragIndicator(.hidden)
+                .presentationCornerRadius(28)
+                .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.5)))
+        }
+        .onChange(of: session.selectedStation) { _, new in
+            if new != nil { stationDetent = .large }
         }
         .sheet(isPresented: $session.showMenu) { MenuSheet() }
         .sheet(isPresented: $session.showPlate) {
@@ -136,6 +143,7 @@ struct StationMap: View {
                                reserved: isReservedHere(st))
                         .onTapGesture { onTap?(st) }
                 }
+                .annotationTitles(.hidden)   // HELLO CYCLING と同じく、ピンの下に名前を出さない
             }
         }
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
@@ -147,26 +155,48 @@ struct StationMap: View {
     }
 }
 
-/// ステーションのピン：借りられる車両があれば黄色、なければ灰色、予約中は紺
+/// ステーションのピン：白い縁と下向きの先（しずく形）の中に、色の丸と自転車。
+/// 借りられる車両があれば黄色、なければ灰色、予約中は紺（資料38 4.2）。図形はコードで描く（画像は使わない）
 struct StationPin: View {
     let available: Bool
     var reserved = false
 
     var body: some View {
-        let color = reserved ? Theme.navy : (available ? Theme.yellow : Theme.gray)
-        VStack(spacing: -4) {
+        let fill = reserved ? Theme.navy : (available ? Theme.yellow : Theme.gray)
+        ZStack(alignment: .top) {
+            PinShape()
+                .fill(Color.white)
+                .shadow(color: .black.opacity(0.28), radius: 4, y: 2)
+            Circle()
+                .fill(fill)
+                .frame(width: 48, height: 48)
+                .padding(.top, 5)
             Image(systemName: "bicycle")
                 .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(reserved ? .white : (available ? Theme.ink.opacity(0.85) : .white))
-                .frame(width: 50, height: 50)
-                .background(Circle().fill(color))
-                .overlay(Circle().stroke(Color.white, lineWidth: 3))
-                .shadow(color: .black.opacity(0.2), radius: 3, y: 2)
-            Image(systemName: "triangle.fill")
-                .font(.system(size: 12))
-                .rotationEffect(.degrees(180))
-                .foregroundStyle(color)
+                .foregroundStyle(reserved ? Color.white : Theme.ink.opacity(0.85))
+                .frame(width: 48, height: 48)
+                .padding(.top, 5)
         }
+        .frame(width: 58, height: 70)
+    }
+}
+
+/// ピンの外形：丸と、その下の短い先
+struct PinShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let d = rect.width
+        let r = d / 2
+        let cx = rect.midX
+        let cy = rect.minY + r
+        let half = r * 0.42
+        var p = Path()
+        p.addEllipse(in: CGRect(x: rect.minX, y: rect.minY, width: d, height: d))
+        p.move(to: CGPoint(x: cx - half, y: cy + r * 0.70))
+        p.addLine(to: CGPoint(x: cx + half, y: cy + r * 0.70))
+        p.addQuadCurve(to: CGPoint(x: cx, y: rect.maxY), control: CGPoint(x: cx + half * 0.35, y: rect.maxY - 3))
+        p.addQuadCurve(to: CGPoint(x: cx - half, y: cy + r * 0.70), control: CGPoint(x: cx - half * 0.35, y: rect.maxY - 3))
+        p.closeSubpath()
+        return p
     }
 }
 
