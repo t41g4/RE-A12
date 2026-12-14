@@ -3,6 +3,7 @@
 // 状態を変える操作は、すべて呼び出し型の関数で行う（資料20 7章）。アプリは読むだけ。
 
 import Foundation
+import Combine
 
 /// 画面が読むデータ。バックエンドが書き込み、画面が見る
 @MainActor

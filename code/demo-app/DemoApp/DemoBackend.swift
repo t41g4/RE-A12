@@ -5,6 +5,7 @@
 //   ・ステーションは、はじめて現在地がわかったときに、その周りに置き直す（どこでも返却の確かめが通るように）
 
 import Foundation
+import Combine
 import CoreLocation
 
 /// デモの操作（メニューの「デモの操作」）
