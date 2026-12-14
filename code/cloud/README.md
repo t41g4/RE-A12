@@ -61,49 +61,75 @@ npm run test:emulator    # ルールのテスト（firebase-tools と Java が�
 
 ## 新しい Firebase プロジェクトを作って動かす（資料24 12.1、ADR-046 の5）
 
-Firebase コンソールでの操作は、請求先アカウントの権限を持つメンバーが行う（【要確認】だれが行うか）。名義やアカウントの情報はリポジトリ・資料に書かない。
+Firebase コンソールでの操作は、請求先アカウントの権限を持つメンバーが行う。名義やアカウントの情報、プロジェクトの ID はリポジトリ・資料に書かない。2026-12-14 にこの手順で動かした（作業記録 `90_管理/T42_クラウドの実装.md` 7章）。
 
 1. **プロジェクトを作る**：Firebase コンソールで新しいプロジェクトを作る（Google アナリティクスは不要）
-2. **請求先をつなぐ**：今のプロジェクトの請求先アカウントを、新しいプロジェクトにつなぐ（Blaze プランになる）。あわせて請求先アカウントに**予算の知らせ**を設定する（金額は【仮】月 1,000 円など。資料24 12.1）
-3. **Firestore を作る**：場所は `asia-northeast1`（あとから変えられない）。本番モードで作る（ルールはデプロイで置き換わる）
-4. **Authentication**：メールとパスワードを有効にし、アカウントを作る（整備の担当・利用者役。仮の名前）
-5. **手元の準備**
+2. **請求先をつなぐ**：請求先アカウントを新しいプロジェクトにつなぐ（Blaze プランになる）。あわせて請求先アカウントに**予算の知らせ**を設定する（金額は【仮】月 1,000 円など。資料24 12.1）。予算の知らせは知らせるだけで、料金を止めない
+3. **Firestore を作る**
+   - エディション：**Standard**（資料25 のインデックス・料金の見込みはこれが前提。Enterprise は1つの項目のインデックスを自動で作らない）
+   - データベースの ID：**`(default)`** のまま（コードは名前を指定せずにつなぐ）
+   - 場所：**`asia-northeast1`（東京）**（関数と同じ地域。あとから変えられない）
+   - ルール：**本番モード**（デプロイで `firestore.rules` に置き換わる。テストモードはデプロイまでだれでも読み書きできる）
+4. **Authentication**：メールとパスワードを有効にし、アカウントを作る（整備の担当・利用者役。仮の名前。`example.com` のメールアドレスでもよい）。管理Web 用にウェブアプリを登録し、表示される設定値（`apiKey`・`authDomain`・`projectId`・`appId`）を控える（「<script> タグ」「構成」のどれを選んでも値は同じ）
+5. **手元の準備**（Mac の例。Homebrew・Node.js 22・firebase-tools・gcloud を使う）
    ```bash
+   brew install node@22 && echo 'export PATH="$(brew --prefix node@22)/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
    npm i -g firebase-tools
+   brew install --cask gcloud-cli
    firebase login
-   gcloud auth login && gcloud auth application-default login   # スクリプト用（サービスアカウントの鍵は作らない。資料21 9.1）
+   gcloud auth login
+   gcloud auth application-default login                 # スクリプト用（サービスアカウントの鍵は作らない。資料21 9.1）
+   gcloud auth application-default set-quota-project <ID> # ないと set_role.js で quota project の誤りになることがある
    cd code/cloud
-   cp .firebaserc.example .firebaserc   # 中の ID を新しいプロジェクトの ID に書き換える
-   (cd functions && npm install)
+   cp .firebaserc.example .firebaserc   # 中の <新しいプロジェクトのID> を、山かっこ < > ごと ID に置き換える
+   (cd functions && npm install && npm test)
+   firebase projects:list               # 新しいプロジェクトに (current) が付いていればよい
    ```
-6. **親の鍵を作る**（Secret Manager。手元のファイルに残さない）
+6. **親の鍵を作る**（Secret Manager。画面・クリップボード・ファイルに残さない）
    ```bash
-   openssl rand -hex 32 | firebase functions:secrets:set DEVICE_MASTER_KEY --data-file=-   # 「-」で標準入力から読む【要確認：firebase-tools の版】
+   firebase functions:secrets:set DEVICE_MASTER_KEY        # 初めてのとき：Secret Manager を有効にして秘密を作る（値はいったん適当でよい）
+   openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add DEVICE_MASTER_KEY --data-file=- --project <ID>
+   # 形を値を出さずに確かめる（「形OK」と出ればよい）
+   gcloud secrets versions access latest --secret=DEVICE_MASTER_KEY --project <ID> | grep -Eq '^[0-9a-f]{64}$' && echo 形OK || echo 形NG
+   gcloud secrets versions list DEVICE_MASTER_KEY --project <ID>            # 古い版があれば消す
+   gcloud secrets versions destroy <古い版の番号> --secret=DEVICE_MASTER_KEY --project <ID>
    ```
+   - 1行目で入力を求められたときにクリップボードから貼ると、別の文章が入ることがある（12/14 に起きた）。乱数は2行目のように直接渡す
+   - 鍵を作り直すと、登録済みのデバイスの鍵がすべて使えなくなる。デバイスを登録したあとは作り直さない
 7. **デプロイ**：`firebase deploy --only functions,firestore`
+   - 初回は5〜10分。古い部品（コンテナ）を何日残すかを聞かれたら、既定（1日）でよい（保存の料金を防ぐ）
+   - 「初めて第2世代の関数を使う」などで止まったら、数分待ってもう一度
+   - `firebase functions:list` で関数が15個、コンソールの「Firestore」→「インデックス」で14個が有効になるまで待つ
 8. **初期の書き込みと役割**
    ```bash
    cd code/cloud
    node scripts/seed.js --project <ID> --file seed/mvp.example.json
    node scripts/set_role.js --project <ID> --email <整備の担当のメール> --role staff --name "整備A"
-   node scripts/set_role.js --project <ID> --email <利用者役のメール> --role rider --name "利用者1"
+   node scripts/set_role.js --project <ID> --email <利用者役のメール> --role rider --name "利用者1"   # アカウントがないと no user record の誤り
+   # デバイスの登録はファーム（T41）ができてから
    gcloud secrets versions access latest --secret=DEVICE_MASTER_KEY --project <ID> \
      | node scripts/provision_device.js --project <ID> --device DEV-0001 --vehicle V-0001 --path wifi
    ```
-9. **管理Web をつなぐ**：`code/admin-web/config.example.js` を `config.js` に写し、新しいプロジェクトの Web 設定を入れる（T43）
+9. **管理Web をつなぐ**（T43）
+   ```bash
+   cd code/admin-web
+   cp config.example.js config.js     # firebase: { … } に4の4つの値を入れる。項目の終わりの「,」を忘れない
+   node --check config.js && echo 文法OK
+   python3 -m http.server 8000        # http://localhost:8000/ を開く。止めるときは Ctrl＋C
+   ```
+   - 帯に「デモデータ」と出たら、`config.js` を読めていない（打ち間違い・保存の場所）。テキストエディットはスマート引用符を切っておく
 
-## 今の（v2.2 の）プロジェクトを止める（資料04 K-081）
+## 今の（v2.2 の）プロジェクトのルールを全部拒否にする（資料04 K-081、ADR-048 の10）
 
-新しいプロジェクトで関数が動いたのを確かめてから行う。
+12/14 に行った。今のプロジェクトの請求先は別のアカウントなので、止めずにルールだけを全部拒否にした。
 
 1. 今のプロジェクトに、すべてを拒否するルールを置く
    ```bash
    cd code/cloud/old-project
-   firebase deploy --only firestore:rules,storage --project <今のプロジェクトのID>
+   firebase deploy --only firestore:rules --project <今のプロジェクトのID>   # Storage を使っていれば firestore:rules,storage
    ```
-2. ログインせずに `CycleInfo` が読めなくなったことを確かめる（既存の管理Web `HTML/` を開き、車両が出ないこと）
-3. 今のプロジェクトの Cloud Functions を消し、請求先とのつながりを外す（Google Cloud コンソールの「お支払い」→ プロジェクトの請求を無効にする）。そのあと、プロジェクトをシャットダウンする（30日は戻せる）
-4. 終わったら、資料04 K-068・K-081 を閉じる
+2. ログインせずに `CycleInfo` が読めなくなったことを確かめる（既存の管理Web `HTML/` を開き、車両が出ないこと。またはコンソールのルールが `allow read, write: if false;` になっていること）
+3. 止める・関数を消すかは、請求先の持ち主が決める。止めるときは：Cloud Functions を消す → Google Cloud コンソールの「お支払い」でプロジェクトの請求を無効にする → プロジェクトをシャットダウンする（30日は戻せる）
 
 ## エミュレータで動かす
 
