@@ -5,6 +5,7 @@
 
 import SwiftUI
 import MapKit
+import CoreLocation
 
 /// SA-09 貸出の準備中・SA-12 返却の処理中
 struct ProgressScreen: View {
