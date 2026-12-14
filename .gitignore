@@ -50,3 +50,5 @@ code/cloud/old-project/.firebaserc
 firebase-debug*.log
 firestore-debug*.log
 ui-debug*.log
+# デモの場所の座標が入った初期データ（公開しない。T44）
+code/cloud/seed/*.local.json
