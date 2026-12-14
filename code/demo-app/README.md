@@ -54,16 +54,32 @@ HELLO CYCLING のアプリの流れを参考にした独自のデモで、運営
 3. 「前回の結果が届いていない」印を付けて予約：**予約中の通知**が出る（SA-06）
 4. 予約中のカードの「キャンセル」→「トラブルで利用開始できない」→「タイヤがパンクしている」：点検に回る（資料38 1章 No.8）
 
-## 3. Firebase（エミュレータ・本物）につなぐ
+## 3. Firebase（本物・エミュレータ）につなぐ
 
-1. Xcode → File → Add Package Dependencies → `https://github.com/firebase/firebase-ios-sdk` を足し、`FirebaseAuth`・`FirebaseFirestore`・`FirebaseFunctions` を選ぶ
-2. Firebase のコンソールで iOS アプリを足し、`GoogleService-Info.plist` をプロジェクトに入れる（**公開リポジトリに置かない**。`.gitignore` 済み）
-3. 利用者のアカウントに役割 `rider` を付ける（`code/cloud/scripts/set_role.js`。資料21 8.4）
-4. エミュレータにつなぐときは `FirebaseBackend.swift` の `FirebaseSettings.useEmulator` を `true` にし、`emulatorHost` を Mac の IP にする（実機から `localhost` は届かない）。エミュレータの起動は `code/cloud/README.md`
+クラウドの準備（`code/cloud/README.md` の「新しい Firebase プロジェクトを作って動かす」）が済んでいること。
+
+1. **利用者役のアカウント**：Firebase のコンソール → Authentication でアカウントを作り（仮の名前・`example.com` のメールでよい）、役割を付ける
+   ```bash
+   cd code/cloud
+   node scripts/set_role.js --project <ID> --email <利用者役のメール> --role rider --name "利用者1"
+   ```
+2. **ステーションの位置をデモの場所に直す**：見本の位置は仮の値（緯度35.0・経度135.0）なので、このままでは地図の遠くに出て、返却の位置の確かめ（100 m 以内）も通らない
+   ```bash
+   cp seed/mvp.example.json seed/mvp.local.json   # *.local.json は公開しない（.gitignore 済み）
+   # mvp.local.json の stations の lat・lng を、デモをする場所の座標に直す（地図アプリで長押しすると出る）。
+   # デモ駅前（ST-01）は、デモで返却する場所から 100 m 以内にする
+   node scripts/seed.js --project <ID> --file seed/mvp.local.json
+   ```
+3. **iOS アプリを登録する**：Firebase のコンソール → プロジェクトの設定 → 「アプリを追加」→ iOS。**Apple バンドル ID** は Xcode の TARGETS → General → Bundle Identifier と同じ値にする。`GoogleService-Info.plist` をダウンロードする（コンソールの残りの手順は飛ばしてよい）
+4. **`GoogleService-Info.plist` を Xcode に入れる**：**リポジトリの外**（Xcode のプロジェクトのフォルダ。デスクトップなど）に置き、Xcode の左の一覧にドラッグして「Copy items if needed」とターゲットにチェックする（公開リポジトリに置かない。`.gitignore` 済み）
+5. **Firebase の部品を足す**：Xcode → File → Add Package Dependencies → `https://github.com/firebase/firebase-ios-sdk` → `FirebaseAuth`・`FirebaseFirestore`・`FirebaseFunctions` を選び、ターゲットに入れる
+6. クリーンして実行する。ログインの画面に「デモデータで動いています」が**出なければ** Firebase につながっている。1 のアカウントでログインする（メニューの「接続先」も Firebase になる）
 
 - SDK と `GoogleService-Info.plist` の両方があるときだけ Firebase を使う。どちらかがなければデモデータで動く（`BackendFactory`）
-- 位置はクラウドに送らない（N-E5）。ステーションにいるかはアプリが確かめる（100 m 以内【仮】）
+- エミュレータにつなぐときは `FirebaseBackend.swift` の `FirebaseSettings.useEmulator` を `true` にし、`emulatorHost` を Mac の IP にする（実機から `localhost` は届かない）
+- 位置はクラウドに送らない（N-E5）。ステーションにいるかはアプリが確かめる
 - 料金（`settlement.yen`）は、クラウドが出すまではアプリが資料38 4.15 の式で出す
+- **デバイスがまだ付いていない**（ファームは T41）ので、本物のクラウドでは、借りるたびに貸出前の確認（装置とつながりませんでした）が出て、返却はすぐ完了になる。異常判定の流れ（申告など）は、デモデータで見せる
 
 ## 4. BLE 版のデバイスとのやり取り（本物）
 

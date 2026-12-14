@@ -317,7 +317,10 @@ final class AppSession: ObservableObject {
             }
             do {
                 let acc = try await backend.startReturn(useId: u.id, method: .normal, stationId: station.id, reason: nil, nonce: nonce)
-                if u.path == "ble" {
+                if Self.hasNoDevice(u) {
+                    // デバイスの付いていない車両：結果は来ないので、待たずに返却完了を出す（資料39 6.3）
+                    showSettlementNow(u.id)
+                } else if u.path == "ble" {
                     if let l, let cmd = acc.returncmd {
                         await relayForReturn(link: l, useId: u.id, cmd: cmd)
                     } else {
@@ -390,8 +393,8 @@ final class AppSession: ObservableObject {
             stage = .returnProgress
             do {
                 _ = try await backend.startReturn(useId: u.id, method: .form, stationId: stationId, reason: reason, nonce: nil)
-                // BLE 版はデバイスとつながらないので結果は届かない。待たずに返却完了（資料20 7.5）
-                if u.path == "ble" { showSettlementNow(u.id) }
+                // BLE 版はデバイスとつながらないので結果は届かない。デバイスのない車両も同じ。待たずに返却完了（資料20 7.5）
+                if u.path == "ble" || Self.hasNoDevice(u) { showSettlementNow(u.id) }
             } catch {
                 fail(error, back: .formReturn)
             }
@@ -399,6 +402,9 @@ final class AppSession: ObservableObject {
     }
 
     // MARK: 返却完了・申告（SA-14・SA-15）
+
+    /// デバイスの付いていない車両の利用1回（クラウドは通信の道を空にする。資料25 3.8）
+    private static func hasNoDevice(_ u: Use) -> Bool { u.path == nil || u.path == "none" }
 
     private func showSettlementNow(_ useId: String) {
         forcedSettlement.insert(useId)
