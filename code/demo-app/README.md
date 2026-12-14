@@ -13,14 +13,16 @@ HELLO CYCLING のアプリの流れを参考にした独自のデモで、運営
 1. Xcode → Create New Project → iOS → App
 2. Product Name は自由（例 `DemoApp`）、Interface `SwiftUI`、Language `Swift`、Storage `None`
 3. 自動で作られた `<名前>App.swift` と `ContentView.swift` を消す（Move to Trash）
-4. `DemoApp/` の中の `.swift`（`Views/` を含む12個）を左のフォルダへドラッグする（Copy items if needed と Add to targets にチェック）
+4. `DemoApp/` の中の `.swift`（`Views/` を含む12個）を左のフォルダへドラッグする。**Copy items if needed のチェックは外し**、Add to targets にはチェックする（写しを作らず、リポジトリのファイルを直接使う。こうすると `git pull` だけで直しが Xcode に届く。写しを作ると、リポジトリを新しくしても Xcode の中は古いまま）
 5. TARGETS →
    - General → Minimum Deployments：iOS 17.0
    - Info → + で次の2つを足す（値は日本語の説明文）
      - Privacy - Location When In Use Usage Description：返却するステーションにいるかを確かめるために使います
      - Privacy - Bluetooth Always Usage Description：車両の自動チェックの装置とやり取りするために使います
+     - 値を空のままにしない（警告が出て、許可を求めたときにアプリが落ちることがある）
    - Signing & Capabilities → Team に自分の Apple ID
-6. 実機に入れる手順は、実験用アプリ `VibrationLogger` の README と同じ（デベロッパモード、7日で入れ直し）
+6. ファイルを直したあとは Shift + Cmd + K（クリーン）をしてからビルドする
+7. 実機に入れる手順は、実験用アプリ `VibrationLogger` の README と同じ（デベロッパモード、7日で入れ直し）
 
 ## 2. デモデータで動かす
 
