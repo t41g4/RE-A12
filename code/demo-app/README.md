@@ -1,0 +1,90 @@
+# デモアプリ（code/demo-app）
+
+要メンテ車両 自動検知システムの、利用者向けのデモアプリ（iPhone）。T44（#45）で作った。設計は資料38 画面設計書（`50_デモアプリ/38_画面設計書.md`）、呼ぶ関数は資料20 7章、読むデータは資料25 3.1・3.2・3.6・3.8。
+
+HELLO CYCLING のアプリの流れを参考にした独自のデモで、運営会社とは関係ない。ロゴ・アプリ名・アイコン・写真は使わない（資料38 1章 No.1）。
+
+- SwiftUI、iOS 17 以降、Xcode 15 以降
+- **Firebase の設定（`GoogleService-Info.plist`）がなければ、アプリの中の偽のクラウド（デモデータ）で動く**。あれば Firebase（またはエミュレータ）につなぐ（管理Web の T43 と同じ考え方。ADR-047）
+- BLE 版の車両とのやり取り（資料20 5章）は、デモデータでは偽のデバイス、Firebase では CoreBluetooth で行う
+
+## 1. Xcode のプロジェクトを作る
+
+1. Xcode → Create New Project → iOS → App
+2. Product Name は自由（例 `DemoApp`）、Interface `SwiftUI`、Language `Swift`、Storage `None`
+3. 自動で作られた `<名前>App.swift` と `ContentView.swift` を消す（Move to Trash）
+4. `DemoApp/` の中の `.swift`（`Views/` を含む12個）を左のフォルダへドラッグする（Copy items if needed と Add to targets にチェック）
+5. TARGETS →
+   - General → Minimum Deployments：iOS 17.0
+   - Info → + で次の2つを足す（値は日本語の説明文）
+     - Privacy - Location When In Use Usage Description：返却するステーションにいるかを確かめるために使います
+     - Privacy - Bluetooth Always Usage Description：車両の自動チェックの装置とやり取りするために使います
+   - Signing & Capabilities → Team に自分の Apple ID
+6. 実機に入れる手順は、実験用アプリ `VibrationLogger` の README と同じ（デベロッパモード、7日で入れ直し）
+
+## 2. デモデータで動かす
+
+- ログイン：`rider@demo`／パスワード `demo`（`norole@demo` は役割がないアカウントとして断られる）
+- ステーション（デモ駅前・デモ公園・デモ図書館）は、**はじめて現在地がわかったときに、その周りに置き直す**。デモ駅前は現在地のすぐそばなので、どこでも返却の位置の確かめが通る
+- 借りられる実車は **V-0001** の1台だけ。V-9001〜はダミー（「選択」を押すと「デモ用の表示です」）
+- データはアプリを閉じると消える（メモリだけ）
+
+### デモの操作（メニュー → デモの操作）
+
+| 操作 | 何が起きるか |
+|---|---|
+| 通信の道 | V-0001 を BLE 版（スマホで中継。偽のデバイス）か Wi-Fi 版（デバイスが直接送る）にする |
+| 次の返却で、デバイスが出す判定 | 正常／異常判定（重度パンクの疑い） |
+| 次の返却で、結果が届かない | BLE 版：返却のときにつながらない。Wi-Fi 版：送れない。結果はデバイスに残り、次の貸出で届く |
+| 待ち時間を短くする | 結果を待つ 90秒→15秒、申告の締め切り 90秒→30秒、延長 120秒→30秒 |
+| 返却の位置の確かめを飛ばす | 屋内で試すとき |
+| 「前回の結果が届いていない」印を付ける | 予約すると予約中の通知が出る |
+| 点検して解除したことにする | 要メンテになった V-0001 を貸出できるに戻す（管理Web の代わり） |
+
+### T44 の完了の条件の見せ方（異常を検知したときの利用者への通知）
+
+1. 判定を「異常判定」にし、V-0001 を予約 → 解錠 → 返却：**返却完了の画面に返却時の申告**が出る（SA-14・SA-15）
+2. 「結果が届かない」をオンにして返却 → もう一度予約 → 解錠：**貸出前の確認（この車両はパンクしているかもしれません）**が出る（SA-10）
+3. 「前回の結果が届いていない」印を付けて予約：**予約中の通知**が出る（SA-06）
+4. 予約中のカードの「キャンセル」→「トラブルで利用開始できない」→「タイヤがパンクしている」：点検に回る（資料38 1章 No.8）
+
+## 3. Firebase（エミュレータ・本物）につなぐ
+
+1. Xcode → File → Add Package Dependencies → `https://github.com/firebase/firebase-ios-sdk` を足し、`FirebaseAuth`・`FirebaseFirestore`・`FirebaseFunctions` を選ぶ
+2. Firebase のコンソールで iOS アプリを足し、`GoogleService-Info.plist` をプロジェクトに入れる（**公開リポジトリに置かない**。`.gitignore` 済み）
+3. 利用者のアカウントに役割 `rider` を付ける（`code/cloud/scripts/set_role.js`。資料21 8.4）
+4. エミュレータにつなぐときは `FirebaseBackend.swift` の `FirebaseSettings.useEmulator` を `true` にし、`emulatorHost` を Mac の IP にする（実機から `localhost` は届かない）。エミュレータの起動は `code/cloud/README.md`
+
+- SDK と `GoogleService-Info.plist` の両方があるときだけ Firebase を使う。どちらかがなければデモデータで動く（`BackendFactory`）
+- 位置はクラウドに送らない（N-E5）。ステーションにいるかはアプリが確かめる（100 m 以内【仮】）
+- 料金（`settlement.yen`）は、クラウドが出すまではアプリが資料38 4.15 の式で出す
+
+## 4. BLE 版のデバイスとのやり取り（本物）
+
+- サービスと特性の UUID は【未定】（T35・T41）。`DeviceLink.swift` の `BLEConfig` に仮の値を入れてある。ファームで決まったら差し替える
+- 値は解釈も組み直しもせずに運ぶ（資料20 5.3 の2）。印付きの値は「応答ありの書き込み」で送る
+- 実機で確かめること（資料04 K-065）：ペアリングの画面を出さずに読み書きできるか、100〜110 バイトの値を書けるか、512 バイトまでの結果を読めるか、アプリを裏に回したときにどこまで動くか
+
+## 5. ファイル
+
+| ファイル | 中身 |
+|---|---|
+| `DemoApp.swift` | 入口、全画面の切り替え、SA-01 ログイン |
+| `AppSession.swift` | 画面の移り変わり、貸出・返却の手順（資料20 10章）、位置情報 |
+| `Backend.swift` | クラウドとのつなぎ口（IF-L1・IF-A01〜A11）、画面が読むデータ |
+| `DemoBackend.swift` | デモデータ（偽のクラウド）とデモの操作 |
+| `FirebaseBackend.swift` | Firebase（SDK があるときだけビルドされる） |
+| `DeviceLink.swift` | デバイスとのやり取り（IF-B1〜B5）。本物（CoreBluetooth）と偽のデバイス |
+| `Models.swift` | データの形、料金の式、時刻 |
+| `Theme.swift` | 見た目（色・ボタン・「DEMO」の印） |
+| `Views/HomeView.swift` | SA-02 マップ、SA-07 予約中、SA-05・06・08 ポップアップ |
+| `Views/ReserveViews.swift` | SA-03 ステーションの詳細、SA-04 予約の確認、SA-17 車両番号で借りる |
+| `Views/RideViews.swift` | SA-09〜SA-15（貸出の準備中・貸出前の確認・利用中・返却・フォーム・精算・申告） |
+| `Views/MenuViews.swift` | SA-16 メニュー、デモの操作 |
+
+## 6. まだのこと
+
+- **Mac でビルドしていない**（T44 で書いた環境に Swift がない。文法の確かめだけした）。ビルドで出たエラーを直す
+- SA-11〜SA-15（利用中・返却・フォーム・精算・申告）の見た目は推測。HELLO CYCLING の画面を撮ったら合わせる（資料38 1章 No.5）
+- 録った走行データの再生を始める操作の場所（資料04 K-014）は未定のため、入れていない
+- 自動テストはない（資料18：画面は手で確かめる）
