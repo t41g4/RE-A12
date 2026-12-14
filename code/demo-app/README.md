@@ -13,7 +13,11 @@ HELLO CYCLING のアプリの流れを参考にした独自のデモで、運営
 1. Xcode → Create New Project → iOS → App
 2. Product Name は自由（例 `DemoApp`）、Interface `SwiftUI`、Language `Swift`、Storage `None`
 3. 自動で作られた `<名前>App.swift` と `ContentView.swift` を消す（Move to Trash）
-4. `DemoApp/` の中の `.swift`（`Views/` を含む12個）を左のフォルダへドラッグする。**Copy items if needed のチェックは外し**、Add to targets にはチェックする（写しを作らず、リポジトリのファイルを直接使う。こうすると `git pull` だけで直しが Xcode に届く。写しを作ると、リポジトリを新しくしても Xcode の中は古いまま）
+4. リポジトリの `code/demo-app/DemoApp` フォルダを入れる：左の一覧のプロジェクト名を右クリック →「Add Files to "<名前>"…」→ フォルダを選び、次のようにする
+   - Action：**Reference files in place**（写しを作らない。こうすると `git pull` だけで直しが Xcode に届く。写しを作ると、リポジトリを新しくしても Xcode の中は古いまま）
+   - Groups：Create folders
+   - Targets：**アプリのターゲットにチェック**
+   - 入れたら TARGETS → Build Phases → **Compile Sources に `.swift` が12個あるか**確かめる。ターゲットに入っていないとビルドは通るが中身が空のアプリになり、iPhone に入れるときに「not a valid bundle」「main executable could not be determined」で止まる
 5. TARGETS →
    - General → Minimum Deployments：iOS 17.0
    - Info → + で次の2つを足す（値は日本語の説明文）
