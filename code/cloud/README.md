@@ -81,11 +81,11 @@ Firebase コンソールでの操作は、請求先アカウントの権限を�
    gcloud auth application-default login                 # スクリプト用（サービスアカウントの鍵は作らない。資料21 9.1）
    gcloud auth application-default set-quota-project <ID> # ないと set_role.js で quota project の誤りになることがある
    cd code/cloud
-   cp .firebaserc.example .firebaserc   # 中の <新しいプロジェクトのID> を、山かっこ < > ごと ID に置き換える
+   cp .firebaserc.example .firebaserc   # 「ここを新しいプロジェクトのIDに書き換える」を ID に置き換える（"" は残す）
    (cd functions && npm install && npm test)
    firebase projects:list               # 新しいプロジェクトに (current) が付いていればよい
    ```
-6. **親の鍵を作る**（Secret Manager。画面・クリップボード・ファイルに残さない）
+6. **親の鍵を作る**（Secret Manager。画面・クリップボード・ファイルに残さない）。**プロジェクトを作ったときに1回だけ行う。** あとから加わるメンバー・別の PC では行わない
    ```bash
    firebase functions:secrets:set DEVICE_MASTER_KEY        # 初めてのとき：Secret Manager を有効にして秘密を作る（値はいったん適当でよい）
    openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add DEVICE_MASTER_KEY --data-file=- --project <ID>
@@ -118,6 +118,54 @@ Firebase コンソールでの操作は、請求先アカウントの権限を�
    python3 -m http.server 8000        # http://localhost:8000/ を開く。止めるときは Ctrl＋C
    ```
    - 帯に「デモデータ」と出たら、`config.js` を読めていない（打ち間違い・保存の場所）。テキストエディットはスマート引用符を切っておく
+
+## Windows のとき
+
+プロジェクトと親の鍵はもうあるので、Windows の PC で行うのは「プロジェクトに入れてもらう」「道具を入れる」「ログイン」「コードの用意」だけ（2026-12-15 に動かした）。**上の手順1〜4・6（プロジェクト・Firestore・Authentication・親の鍵）はやり直さない。** 親の鍵を作り直すと、登録済みのデバイスの鍵がすべて使えなくなる。
+
+以下は **PowerShell** の書き方。コマンドプロンプト（`C:\...>` と出る画面）では、`Copy-Item` の代わりに `copy`、`;` でのつなぎの代わりに `&&` を使うか1行ずつ打つ。
+
+0. **プロジェクトに入れてもらう**：プロジェクトのオーナーが Firebase コンソールの「プロジェクトの設定」→「ユーザーと権限」→「メンバーを追加」で、その人の Google アカウントを「編集者」で追加する
+1. **道具を入れる**
+   ```powershell
+   winget install --id OpenJS.NodeJS.22 -e     # Node.js 22（22 の付かない OpenJS.NodeJS は最新版なので使わない）
+   winget install --id Google.CloudSDK -e      # gcloud
+   winget install --id Git.Git -e              # git と Git Bash
+   ```
+   ターミナルを閉じて開き直してから：
+   ```powershell
+   npm i -g firebase-tools
+   node -v; firebase --version; gcloud --version
+   ```
+   - `npm warn deprecated …` と、npm の新しい版のお知らせは気にしなくてよい（npm は Node.js 22 と一緒に入った版のまま使う）
+   - 「このシステムではスクリプトの実行が無効になっているため…」と出たら、`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` を1回実行する
+2. **ログイン**（Mac と同じ）
+   ```powershell
+   firebase login
+   gcloud auth login
+   gcloud auth application-default login
+   gcloud auth application-default set-quota-project <ID>
+   ```
+3. **コードの用意**
+   ```powershell
+   git clone https://github.com/t41g4/RE-A12.git
+   cd RE-A12\code\cloud
+   Copy-Item .firebaserc.example .firebaserc
+   notepad .firebaserc                 # 「ここを新しいプロジェクトのIDに書き換える」を ID に置き換えて保存
+   cd functions; npm install; npm test; cd ..
+   firebase projects:list              # 新しいプロジェクトに (current) が付けばよい
+   ```
+
+**Mac と違うところ**
+
+| 場面 | Windows でのやり方 | 理由 |
+|---|---|---|
+| `\|`（パイプ）で値を渡すコマンド（親の鍵の形の確かめ、`provision_device.js`） | スタートメニューから **Git Bash** を開き、上の手順のコマンドをそのまま使う | `grep`・`tr`・`openssl` は PowerShell にない。PowerShell のパイプは改行や文字コードを足すことがある【推測】 |
+| 行の続き（行末の `\`） | PowerShell では行末を `` ` ``（バッククォート）にするか、1行にまとめる | `\` は Mac・Linux・Git Bash の書き方 |
+| ファイルを写す | PowerShell は `Copy-Item`、コマンドプロンプトは `copy` | Mac の `cp` にあたる |
+| 管理Web を開く | `code\admin-web` で `npx serve -l 8000` → `http://localhost:8000/` | Windows には Python が入っていないことが多い |
+| `config.js` を書く | メモ帳で書き、`node --check config.js` で確かめる | メモ帳は引用符を勝手に変えない |
+| サーバーを止める | Ctrl＋C | Mac と同じ |
 
 ## 今の（v2.2 の）プロジェクトのルールを全部拒否にする（資料04 K-081、ADR-048 の10）
 
