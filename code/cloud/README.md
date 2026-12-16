@@ -19,10 +19,10 @@ functions/
   src/handlers/         関数の中身（rider：利用者の9つ、staff：整備の4つ、deviceSync、sweep）
   src/crypto.js         鍵・印・合言葉（資料21 4・5章）
   test/core/            判断の単体テスト（資料29 8.1）
-  test/flow/            偽の Firestore で関数を順に呼ぶテスト（資料29 8.2 の E2〜E10）
+  test/flow/            偽の Firestore で関数を順に呼ぶテスト（資料29 8.2 の E2〜E10。仮の Wi-Fi 版デバイスの通しを含む）
   test/emulator/        ルールのテスト（E1。Firestore のエミュレータが要る）
   test/vectors/crypto.json  鍵・印の見本の値（デバイス T41 と共有）
-scripts/                役割を付ける・デバイスの登録と失効・初期の書き込み
+scripts/                役割を付ける・デバイスの登録と失効・初期の書き込み・仮の Wi-Fi 版デバイス（T45b）
 seed/mvp.example.json   ステーション・車両の見本（架空）
 old-project/            今の（v2.2 の）プロジェクトを止める前に置く、全部拒否のルール
 ```
@@ -118,6 +118,48 @@ Firebase コンソールでの操作は、請求先アカウントの権限を�
    python3 -m http.server 8000        # http://localhost:8000/ を開く。止めるときは Ctrl＋C
    ```
    - 帯に「デモデータ」と出たら、`config.js` を読めていない（打ち間違い・保存の場所）。テキストエディットはスマート引用符を切っておく
+
+## 仮の Wi-Fi 版デバイスで通しを確かめる（T45b）
+
+ファーム（T41）ができるまで、PC で動く `scripts/fake_wifi_device.js` が Wi-Fi 版のデバイスのまねをする。本物のクラウドの `deviceSync` に3秒おき（`config/system` の `wifiPollSec`）に問い合わせ、利用開始・返却を受け取り、返却のときに**選んでおいた判定に印を付けて送る**。デモアプリと管理Web を本物のクラウドにつないだまま、異常判定（M1）と中度判定（M4）の流れを見せられる。
+
+- 判定を変える操作は、デモアプリ（利用者のアプリ）には入れない。結果に印を付ける鍵をアプリに入れると、利用者が結果を偽造できるため（資料21、ADR-044。T61 の会話で決めた）
+- 鍵（デバイスの鍵）は PC の環境変数でだけ渡す。ファイル・リポジトリ・チャットに残さない
+- Wi-Fi 版の道だけを確かめる（BLE 版は本物のデバイスが要る）
+
+1. **車両に Wi-Fi 版としてデバイスを登録する**（「新しい Firebase プロジェクトを作って動かす」の8が済んでいること）。表示された `DEVICE_KEY_HEX` の値を使う（`WIFI_TOKEN` は鍵から計算するので要らない）
+   ```bash
+   cd code/cloud
+   gcloud secrets versions access latest --secret=DEVICE_MASTER_KEY --project <ID> \
+     | node scripts/provision_device.js --project <ID> --device DEV-0001 --vehicle V-0001 --path wifi
+   ```
+   - BLE 版で登録していた車両も、`--path wifi` で実行し直せば Wi-Fi 版になる。BLE 版に戻すときは `--path ble` で実行し直す
+2. **鍵を環境変数に入れる**（画面に出さず、コマンドの履歴にも残さない）
+   ```bash
+   read -rs DEVICE_KEY_HEX && export DEVICE_KEY_HEX    # 1 の値を貼り付けて Enter（何も表示されない）
+   ```
+3. **仮のデバイスを動かす**（動かしたままにする。止めるときは `q` か Ctrl＋C）
+   ```bash
+   node scripts/fake_wifi_device.js --project <ID> --device DEV-0001 --judge M
+   ```
+   | 打つもの（Enter） | 何が起きるか |
+   |---|---|
+   | `n` `w` `m` `a` `u` | 次の返却で送る判定を、正常判定・要観察・中度判定・異常判定・判定できなかった にする |
+   | `off` ／ `on` | 通信を止める・戻す（「結果を送れない」。結果はデバイスに残り、`on` で遅れて届く） |
+   | `s` | 今の状態（判定・利用1回・送れていない結果・通信） |
+   | `q` | 終わる。送れていない結果は消える |
+   - `--tilt 20` のように取り付けの傾きのずれを大きくすると、取り付け異常（M7）を試せる。ただし `config/system` の `mountMaxDevDeg` が空（既定。資料04 K-051）のあいだは比べないので、試すときだけ値（例 15）を入れる
+   - エミュレータにつなぐときは `--url http://127.0.0.1:5001/<ID>/asia-northeast1/deviceSync`
+4. **デモアプリで借りて返す**：V-0001 を予約 → 解錠 → 返却。仮のデバイスの画面に「利用開始を受け取った」「返却を受け取った」「クラウドが受け取った」と出る
+   - `m`（中度判定）：返却完了の画面に申告が出る。「あった」→ 要メンテ車両、「なかった」→ 点検候補のまま（M4）
+   - `a`（異常判定）：申告は出ず、要メンテ車両になる（M1）。管理Web の対応待ち一覧に出る
+   - `off` にして返却 → 1分30秒待つ → `on`：結果が遅れて届く（M5・M6）
+
+| 症状 | 原因と直し方 |
+|---|---|
+| 「問い合わせが断られた：HTTP 401」 | デバイスの番号が違う／1 を `--path wifi` で実行していない／`DEVICE_KEY_HEX` が違う・鍵の版が上がった（1 を実行し直して新しい値を使う） |
+| 「問い合わせに失敗した：fetch failed」 | `--project` の ID が違う／関数をデプロイしていない／ネットにつながっていない |
+| 利用開始を受け取らない | 借りた車両に、このデバイスが付いていない（1 の `--vehicle`） |
 
 ## Windows のとき
 
