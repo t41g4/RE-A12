@@ -17,9 +17,23 @@ final class DemoSettings: ObservableObject {
         var label: String { self == .ble ? "BLE 版（スマホで中継）" : "Wi-Fi 版（デバイスが直接送る）" }
     }
     enum Verdict: String, CaseIterable, Identifiable {
-        case normal, abnormal
+        case normal, moderate, abnormal
         var id: String { rawValue }
-        var label: String { self == .normal ? "正常" : "異常判定（重度パンクの疑い）" }
+        var label: String {
+            switch self {
+            case .normal: return "正常"
+            case .moderate: return "中度判定（空気がはっきり抜けた疑い）"
+            case .abnormal: return "異常判定（重度パンクの疑い）"
+            }
+        }
+        /// 結果の判定のコード（資料20 4.2 の j）
+        var code: String {
+            switch self {
+            case .normal: return "N"
+            case .moderate: return "M"
+            case .abnormal: return "A"
+            }
+        }
     }
 
     /// 車両 V-0001 の通信の道
@@ -91,7 +105,7 @@ final class DemoBackend: RiderBackend {
     init() {
         userName = UserDefaults.standard.string(forKey: "demo.user")
         build()
-        device.nextVerdict = { [weak self] in self?.settings.verdict == .abnormal ? "A" : "N" }
+        device.nextVerdict = { [weak self] in self?.settings.verdict.code ?? "N" }
         device.reachable = { [weak self] in
             guard let self else { return true }
             // 「次の返却で結果が届かない」は、利用中の車両の返却のときだけつながらなくする
@@ -437,10 +451,19 @@ final class DemoBackend: RiderBackend {
         if let d = u.reportDeadline, d < Date() { throw failed("deadline_passed") }
         u.report = "answered"
         uses[useId] = u
-        if !felt, var o = ops[u.vehicleId], o.status == .maintenance {
-            // 「異常は感じなかった」→ 点検候補（貸出は続ける。資料14 4.1）
-            o.status = .available
-            o.candidate = true
+        // 申告は中度判定のときだけ。車両は返却した時点で点検候補（資料24 6.5、ADR-049）
+        // 「なかった」・答えない → 点検候補のまま。「あった」→ 答えたときの状態で分ける（資料14 3.3 X15）
+        if felt, var o = ops[u.vehicleId], o.candidate {
+            let requestOpen = requests.values.contains { $0.vehicleId == u.vehicleId && $0.status == "open" }
+            switch o.status {
+            case .available where !requestOpen:
+                o.status = .maintenance   // 点検候補は閉じる（資料24 4.6）
+                o.candidate = false
+            case .available, .reserved:
+                o.pendingAbnormal = true  // 確認待ち。次の申し込みで貸出前の確認（abnormal）
+            default:
+                break                     // 利用中・要メンテ・点検中：記録だけ
+            }
             ops[u.vehicleId] = o
         }
         publish()
@@ -528,7 +551,7 @@ final class DemoBackend: RiderBackend {
                 }
             }
             if u.report == "open", let d = u.reportDeadline, d <= now {
-                x.report = "no_answer"   // 答えなかった。要メンテのまま（BR-03③）
+                x.report = "no_answer"   // 答えなかった。点検候補のまま（BR-03⑤）
             }
             if x != u { uses[id] = x }
         }
@@ -550,14 +573,20 @@ final class DemoBackend: RiderBackend {
         guard let p = parse(raw), !processedResults.contains(p.id) else { return }
         processedResults.insert(p.id)
         let abnormal = p.verdict == "A"
+        let moderate = p.verdict == "M"
         guard var o = ops[Self.realVehicleId] else { return }
         o.notReceived = false
         if var u = uses[p.useId], u.isWaitingResult {
             // 時間どおりに届いた
             u.result = "received"
             if abnormal {
+                // 異常判定：申告なしで要メンテ。点検候補は閉じる（資料24 5.4・4.6、ADR-049）
                 o.status = .maintenance
                 o.candidate = false
+            } else if moderate {
+                // 中度判定：点検候補にして（貸出は続ける）申告を出す
+                o.status = .available
+                o.candidate = true
                 u.report = "open"
                 u.reportDeadline = Date().addingTimeInterval(reportWait)
             } else if o.status == .inUse {
@@ -572,6 +601,12 @@ final class DemoBackend: RiderBackend {
                 if scene == .rental { o.pendingAbnormal = true } else { o.status = .maintenance }
             case .reserved: o.pendingAbnormal = true
             case .inUse: o.candidate = true
+            default: break
+            }
+        } else if moderate {
+            // 遅れて届いた・申し込みの中で受け取った中度判定：点検候補の印だけ（資料24 5.6・6.2）
+            switch o.status {
+            case .available, .reserved, .inUse: o.candidate = true
             default: break
             }
         }

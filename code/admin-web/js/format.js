@@ -63,6 +63,7 @@ export const LABELS = {
   // 4.4 要メンテの理由
   maintReason: {
     abnormal: "異常判定",
+    moderate_felt: "中度判定", // 申告の答え（異常を感じた）は maintReasonText が足す（ADR-049）
     precheck_puncture: "貸出前の確認で「パンクしている」",
     late_abnormal: "遅れて届いた異常判定",
   },
@@ -85,6 +86,7 @@ export const LABELS = {
   judge: {
     N: "正常判定",
     W: "要観察",
+    M: "中度判定",
     A: "異常判定",
     U: "判定できなかった",
   },
@@ -114,11 +116,13 @@ export const LABELS = {
   ticketState: { open: "開いている", working: "点検中", closed: "閉じた" },
   // 4.12 理由の要約
   reasonCode: {
-    abnormal_waiting: "異常判定・申告の答えを待っている",
-    abnormal_felt: "異常判定・申告：異常を感じた",
-    abnormal_no_answer: "異常判定・申告：答えなかった",
+    abnormal: "異常判定",
     abnormal_repeat: "点検候補がまた異常判定",
-    abnormal_not_felt: "異常判定・申告：異常は感じなかった",
+    moderate_waiting: "中度判定・申告の答えを待っている",
+    moderate_felt: "中度判定・申告：異常を感じた",
+    moderate_not_felt: "中度判定・申告：異常は感じなかった",
+    moderate_no_answer: "中度判定・申告：答えなかった",
+    late_moderate: "遅れて届いた中度判定",
     precheck_puncture: "貸出前の確認で「パンクしている」",
     precheck_abnormal: "貸出前の確認で異常判定",
     late_abnormal: "遅れて届いた異常判定",
@@ -132,7 +136,7 @@ export const LABELS = {
     resolved: "解除",
     candidate_inspected: "点検候補の点検",
     device_serviced: "デバイスの整備",
-    moved_to_candidate: "申告で点検候補に移した",
+    moved_to_maintenance: "要メンテ車両に移った",
   },
   // 4.14 履歴のきっかけ
   trigger: {
@@ -142,11 +146,12 @@ export const LABELS = {
     rental_confirmed: "貸出の確定",
     precheck_puncture: "貸出前の確認で「パンクしている」",
     result_normal: "結果（正常判定・要観察）",
+    result_moderate: "結果（中度判定）",
     result_abnormal: "結果（異常判定）",
     result_undetermined: "結果（判定できなかった）",
     result_late: "遅れて届いた結果",
     result_wait_expired: "結果を待つ時間が過ぎた",
-    report_not_felt: "申告で「異常は感じなかった」",
+    report_felt: "申告で「異常を感じた」",
     mount_fault: "取り付け異常の印を付けた",
     device_fault: "デバイスの不調の印を付けた",
     inspection_started: "点検中にした",

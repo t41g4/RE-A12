@@ -6,6 +6,16 @@ const assert = require("node:assert/strict");
 const { makeWorld, checkConsistent } = require("../helpers/world");
 const { requireRole } = require("../../src/auth");
 
+/** 返却して中度判定を受け取り、点検候補にする（ADR-049） */
+async function toCandidate(W) {
+  const { fn, call, NONCE } = W;
+  const q = await call(fn.requestRental, W.rider, { vehicleId: "V-0001" });
+  const c = await call(fn.confirmRental, W.rider, { requestId: q.requestId, nonce: NONCE });
+  await call(fn.startReturn, W.rider, { useId: c.useId, method: "normal", stationId: "ST-01", nonce: NONCE });
+  await call(fn.relayResults, W.rider, { scene: "return", useId: c.useId, results: [W.makeResult("DEV-0001", c.useId, "M")], nonce: NONCE });
+  return c.useId;
+}
+
 async function toMaint(W) {
   const { fn, call, NONCE } = W;
   const q = await call(fn.requestRental, W.rider, { vehicleId: "V-0001" });
@@ -62,7 +72,7 @@ test("誤検知の記録：点検結果「誤検知」で falseAlarm が付く�
 test("点検候補の点検結果・デバイスの整備（取り付け直し・交換）", async () => {
   const W = makeWorld();
   const { fn, call } = W;
-  const useId = await toMaint(W);
+  const useId = await toCandidate(W);
   await call(fn.answerReport, W.rider, { useId, answer: "not_felt" });
   await assert.rejects(call(fn.recordDeviceService, W.staff, { vehicleId: "V-0001", serviceType: "reattach", memo: "" }), { reason: "not_allowed_state" });
   const r = await call(fn.recordCandidateInspection, W.staff, { vehicleId: "V-0001", result: "no_issue", memo: "" });

@@ -3,12 +3,12 @@
 
 const { STATUS, ACTOR } = require("./codes");
 const { transition, changeMarks } = require("./transition");
-const { openTicket } = require("./tickets");
+const { openTicket, setTicketReason } = require("./tickets");
 const { ms, addSec } = require("./work");
 
 const DEVICE_RE = /^[A-Za-z0-9-]{1,16}$/;
 const USE_RE = /^[A-Za-z0-9]{1,32}$/;
-const JUDGES = ["N", "W", "A", "U"];
+const JUDGES = ["N", "W", "M", "A", "U"]; // M：中度判定（T61、ADR-049）
 
 // 結果の文字列のキーのうち、results の文書に写すもの（資料25 3.9）
 const COPY_KEYS = ["fmt", "j", "why", "tdev", "trng", "qc", "bat", "cfg", "fw", "lost", "npos", "mc", "lmax", "dur"];
@@ -140,6 +140,13 @@ function timingOf(w, use, ctx) {
   return "late";
 }
 
+/** 中度判定（遅れて・申し込みの中）で点検候補の印を足す。すでに点検候補ならそのまま（資料24 5.6・6.2） */
+function candidateMarks(w, marks, id, refs) {
+  if (w.b.ops.marks.candidate) return marks;
+  const ticketId = openTicket(w, "candidate", "late_moderate", refs);
+  return { ...marks, candidate: { since: w.now, ticketId, resultId: id } };
+}
+
 /** 状態を変えずに印だけ付けるときの履歴のきっかけ */
 const markTrigger = (marks, fallback) =>
   marks.deviceFault ? "device_fault" : marks.mountFault ? "mount_fault" : fallback;
@@ -176,21 +183,33 @@ function decideResult(w, ctx) {
       plan.put("uses", use);
       handling = "applied";
       if (j === "A") {
-        const hadCandidate = !!o.marks.candidate;
-        const ticketId = openTicket(w, "maintenance", hadCandidate ? "abnormal_repeat" : "abnormal_waiting", refs);
+        // 異常判定：申告を出さずに要メンテ（BR-02。点検候補の印があれば BR-04①。ADR-049）
+        const ticketId = openTicket(w, "maintenance", o.marks.candidate ? "abnormal_repeat" : "abnormal", refs);
         transition(w, {
           from: STATUS.IN_USE, to: STATUS.MAINT, trigger: "result_abnormal", actor: ACTOR.DEVICE,
           maintReason: { kind: "abnormal", resultId: id, answer: null, at: now },
           addMarks: fx.marks, removeMarks: remove, refs: { ...refs, ticketId },
         });
-        // 返却時の申告を出す（BR-03。点検候補の印があれば答えは記録だけ：BR-04）
+      } else if (j === "M") {
+        // 中度判定：点検候補にして（貸出は続ける）、返却時の申告を出す（BR-03①②、BR-04②。ADR-049）
+        let add = fx.marks;
+        let ticketId;
+        if (o.marks.candidate) {
+          ticketId = setTicketReason(w, "candidate", "moderate_waiting") || openTicket(w, "candidate", "moderate_waiting", refs);
+        } else {
+          ticketId = openTicket(w, "candidate", "moderate_waiting", refs);
+          add = { ...add, candidate: { since: now, ticketId, resultId: id } };
+        }
+        transition(w, {
+          from: STATUS.IN_USE, to: STATUS.AVAILABLE, trigger: "result_moderate", actor: ACTOR.DEVICE,
+          addMarks: add, removeMarks: remove, refs: { ...refs, ticketId },
+        });
         use.report = "open";
         use.reportDeadline = addSec(now, cfg.reportAnswerSec);
         use.reportExtended = false;
-        use.reportRecordOnly = hadCandidate;
         plan.put("answers", {
           id: `${use.id}_report`, kind: "report", vehicleId: b.vehicleId, useId: use.id, requestId: null,
-          resultId: id, reason: "abnormal", answer: null, recordOnly: hadCandidate, shownAt: now, answeredAt: null,
+          resultId: id, reason: "moderate", answer: null, shownAt: now, answeredAt: null,
         });
       } else {
         transition(w, {
@@ -206,7 +225,9 @@ function decideResult(w, ctx) {
         q.abnormalResultId = id;
         plan.put("rentalRequests", q);
       }
-      changeMarks(w, { trigger: markTrigger(fx.marks, "result_late"), actor: ACTOR.DEVICE, addMarks: fx.marks, removeMarks: remove, refs });
+      // 中度判定なら、確認は出さず点検候補の印だけ（資料24 6.2、ADR-049）
+      const add = j === "M" ? candidateMarks(w, fx.marks, id, refs) : fx.marks;
+      changeMarks(w, { trigger: markTrigger(fx.marks, "result_late"), actor: ACTOR.DEVICE, addMarks: add, removeMarks: remove, refs });
     } else {
       // late（資料24 5.6）
       const requestOpen = !!(b.request && b.request.status === "open");
@@ -222,7 +243,7 @@ function decideResult(w, ctx) {
         } else if (o.status === STATUS.RESERVED || o.status === STATUS.AVAILABLE) {
           // 予約中・貸出の申し込み中：確認待ちの異常判定にして、貸出前の確認（abnormal）に乗せる
           handling = "late_applied";
-          if (!o.pendingAbnormal) o.pendingAbnormal = { resultId: id, since: now };
+          if (!o.pendingAbnormal) o.pendingAbnormal = { resultId: id, since: now, cause: "late" };
           plan.put("vehicleOps", o);
           changeMarks(w, { trigger: markTrigger(fx.marks, "result_late"), actor: ACTOR.DEVICE, addMarks: fx.marks, removeMarks: remove, refs });
         } else if (o.status === STATUS.IN_USE) {
@@ -237,6 +258,10 @@ function decideResult(w, ctx) {
           // 要メンテ・点検中：すでに貸出除外されているので記録だけ
           changeMarks(w, { trigger: markTrigger(fx.marks, "result_late"), actor: ACTOR.DEVICE, addMarks: fx.marks, removeMarks: remove, refs });
         }
+      } else if (j === "M" && (o.status === STATUS.AVAILABLE || o.status === STATUS.RESERVED || o.status === STATUS.IN_USE)) {
+        // 遅れて届いた中度判定：点検候補の印を付けるだけ（資料24 5.6、ADR-049）。要メンテ・点検中は下の記録だけ
+        handling = "late_applied";
+        changeMarks(w, { trigger: "result_late", actor: ACTOR.DEVICE, addMarks: candidateMarks(w, fx.marks, id, refs), removeMarks: remove, refs });
       } else {
         handling = "late_applied";
         changeMarks(w, { trigger: markTrigger(fx.marks, "result_late"), actor: ACTOR.DEVICE, addMarks: fx.marks, removeMarks: remove, refs });

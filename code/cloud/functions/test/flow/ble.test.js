@@ -21,7 +21,7 @@ async function rideBle(W, who = W.rider) {
   return { useId: c.useId, ret, requestId: q.requestId };
 }
 
-test("E5（BLE）：予約→貸出→返却→異常判定→申告「異常は感じなかった」→点検候補", async () => {
+test("E5a（BLE）：予約→貸出→返却→異常判定→申告を出さずに要メンテ（ADR-049）", async () => {
   const W = makeWorld();
   const { fn, call, NONCE } = W;
   const { useId, ret } = await rideBle(W);
@@ -47,10 +47,11 @@ test("E5（BLE）：予約→貸出→返却→異常判定→申告「異常は
   await assert.rejects(call(fn.requestRental, W.rider2, { vehicleId: "V-0001" }), { reason: "not_available" });
   const u = W.use(useId);
   assert.equal(u.result, "received");
-  assert.equal(u.report, "open");
+  assert.equal(u.report, "none", "異常判定では申告を出さない（ADR-049）");
+  assert.ok(!W.db.doc("answers", `${useId}_report`), "申告の記録も作らない");
   const tk = W.openTickets("V-0001");
   assert.equal(tk.length, 1);
-  assert.deepEqual([tk[0].kind, tk[0].priority, tk[0].reasonCode], ["maintenance", "high", "abnormal_waiting"]);
+  assert.deepEqual([tk[0].kind, tk[0].priority, tk[0].reasonCode], ["maintenance", "high", "abnormal"]);
   const res = W.db.doc("results", "DEV-0001-100");
   assert.deepEqual([res.timing, res.handling, res.via, res.scene, res.j], ["on_time", "applied", "ble", "return", "A"]);
   checkConsistent(W);
@@ -59,6 +60,26 @@ test("E5（BLE）：予約→貸出→返却→異常判定→申告「異常は
   const again = await call(fn.relayResults, W.rider, { scene: "return", useId, results: [item], nonce: NONCE });
   assert.deepEqual(again.acked, ["DEV-0001-100"]);
   assert.equal(W.db.all("results").length, 1);
+
+  await assert.rejects(call(fn.answerReport, W.rider, { useId, answer: "felt" }), { reason: "no_report" });
+  checkConsistent(W);
+});
+
+test("E5b（BLE）：返却→中度判定→点検候補・申告→延長→「異常は感じなかった」→点検候補のまま（M4）", async () => {
+  const W = makeWorld();
+  const { fn, call, NONCE } = W;
+  const { useId } = await rideBle(W);
+  W.advance(5);
+  await call(fn.relayResults, W.rider, { scene: "return", useId, results: [W.makeResult("DEV-0001", useId, "M")], nonce: NONCE });
+  const o = W.ops("V-0001");
+  assert.equal(o.status, "available", "中度判定は貸出除外しない");
+  assert.deepEqual(o.markList, ["candidate"]);
+  assert.equal(W.veh("V-0001").rentable, true);
+  assert.equal(W.use(useId).report, "open");
+  assert.equal(W.db.doc("answers", `${useId}_report`).reason, "moderate");
+  const tk = W.openTickets("V-0001");
+  assert.deepEqual(tk.map((t) => [t.kind, t.reasonCode]), [["candidate", "moderate_waiting"]]);
+  assert.equal(W.db.doc("results", "DEV-0001-100").j, "M");
 
   // 申告：操作を始めると1回だけ2分延びる
   const d0 = Date.parse(W.use(useId).reportDeadline);
@@ -69,16 +90,14 @@ test("E5（BLE）：予約→貸出→返却→異常判定→申告「異常は
 
   const a = await call(fn.answerReport, W.rider, { useId, answer: "not_felt" });
   assert.deepEqual(a, { accepted: true });
-  const o2 = W.ops("V-0001");
-  assert.equal(o2.status, "available");
-  assert.deepEqual(o2.markList, ["candidate"]);
-  const tk2 = W.tickets("V-0001");
-  assert.equal(tk2.find((t) => t.kind === "maintenance").closeReason, "moved_to_candidate");
-  assert.equal(tk2.find((t) => t.kind === "candidate").state, "open");
+  assert.equal(W.ops("V-0001").status, "available");
+  assert.deepEqual(W.ops("V-0001").markList, ["candidate"]);
+  assert.equal(W.openTickets("V-0001")[0].reasonCode, "moderate_not_felt");
   assert.equal(W.db.doc("answers", `${useId}_report`).answer, "not_felt");
   // 2回目の答えは変えない
   await call(fn.answerReport, W.rider, { useId, answer: "felt" });
   assert.equal(W.db.doc("answers", `${useId}_report`).answer, "not_felt");
+  assert.equal(W.ops("V-0001").status, "available");
   checkConsistent(W);
 });
 
@@ -95,26 +114,76 @@ test("E4：印が合わない結果は受け取らず、受け取りの確認を
   await assert.rejects(W.call(W.fn.relayResults, W.rider, { scene: "return", useId, results: [other], nonce: W.NONCE }), { reason: "bad_signature" });
 });
 
-test("申告「異常を感じた」→ 要メンテのまま、チケットの理由が変わる。締め切りを過ぎた答えは deadline_passed", async () => {
+test("中度判定・申告「異常を感じた」→ 要メンテ。点検候補は閉じて時刻を引き継ぐ。締め切りを過ぎたら点検候補のまま", async () => {
   const W = makeWorld();
   const { useId } = await rideBle(W);
-  await W.call(W.fn.relayResults, W.rider, { scene: "return", useId, results: [W.makeResult("DEV-0001", useId, "A")], nonce: W.NONCE });
+  await W.call(W.fn.relayResults, W.rider, { scene: "return", useId, results: [W.makeResult("DEV-0001", useId, "M")], nonce: W.NONCE });
+  const since = W.ops("V-0001").marks.candidate.since;
+  W.advance(10);
   await W.call(W.fn.answerReport, W.rider, { useId, answer: "felt" });
-  assert.equal(W.ops("V-0001").status, "maintenance_required");
-  assert.equal(W.ops("V-0001").maintReason.answer, "felt");
-  assert.equal(W.openTickets("V-0001")[0].reasonCode, "abnormal_felt");
+  const o = W.ops("V-0001");
+  assert.equal(o.status, "maintenance_required");
+  assert.deepEqual([o.maintReason.kind, o.maintReason.answer], ["moderate_felt", "felt"]);
+  assert.deepEqual(o.markList, [], "点検候補の印を外す（資料24 4.6）");
+  const tk = W.tickets("V-0001");
+  const cand = tk.find((t) => t.kind === "candidate");
+  const mt = tk.find((t) => t.kind === "maintenance");
+  assert.deepEqual([cand.state, cand.closeReason], ["closed", "moved_to_maintenance"]);
+  assert.deepEqual([mt.state, mt.reasonCode], ["open", "moderate_felt"]);
+  assert.equal(Date.parse(mt.suspectedSince), Date.parse(since), "点検候補になった時刻を引き継ぐ");
+  assert.equal(W.openTickets("V-0001").length, 1);
+  checkConsistent(W);
 
   const W2 = makeWorld();
   const r2 = await rideBle(W2);
-  await W2.call(W2.fn.relayResults, W2.rider, { scene: "return", useId: r2.useId, results: [W2.makeResult("DEV-0001", r2.useId, "A")], nonce: W2.NONCE });
+  await W2.call(W2.fn.relayResults, W2.rider, { scene: "return", useId: r2.useId, results: [W2.makeResult("DEV-0001", r2.useId, "M")], nonce: W2.NONCE });
   W2.advance(90);
-  await assert.rejects(W2.call(W2.fn.answerReport, W2.rider, { useId: r2.useId, answer: "not_felt" }), { reason: "deadline_passed" });
+  await assert.rejects(W2.call(W2.fn.answerReport, W2.rider, { useId: r2.useId, answer: "felt" }), { reason: "deadline_passed" });
   // 例外で書き込みは捨てられるので、見回りで「答えなかった」になる
   await W2.sweep();
   assert.equal(W2.use(r2.useId).report, "no_answer");
   assert.equal(W2.db.doc("answers", `${r2.useId}_report`).answer, "no_answer");
-  assert.equal(W2.openTickets("V-0001")[0].reasonCode, "abnormal_no_answer");
-  assert.equal(W2.ops("V-0001").status, "maintenance_required");
+  assert.equal(W2.ops("V-0001").status, "available", "答えなかったら点検候補のまま（BR-03⑤）");
+  assert.equal(W2.openTickets("V-0001")[0].reasonCode, "moderate_no_answer");
+});
+
+test("X15：申告「異常を感じた」が次の人の予約中に届く → 確認待ち（report）→ 予約の取り消しで要メンテ（moderate_felt）", async () => {
+  const W = makeWorld();
+  const { fn, call, NONCE } = W;
+  const { useId } = await rideBle(W);
+  await call(fn.relayResults, W.rider, { scene: "return", useId, results: [W.makeResult("DEV-0001", useId, "M")], nonce: NONCE });
+  const r = await call(fn.reserve, W.rider2, { vehicleId: "V-0001" }); // 申告を待つ間も貸出できる
+  await call(fn.answerReport, W.rider, { useId, answer: "felt" });
+  let o = W.ops("V-0001");
+  assert.equal(o.status, "reserved");
+  assert.equal(o.pendingAbnormal.cause, "report");
+  assert.ok(W.db.all("events").some((e) => e.trigger === "report_felt" && e.from === "reserved" && e.to === "reserved"));
+  const q = await call(fn.requestRental, W.rider2, { vehicleId: "V-0001", reservationId: r.reservationId });
+  assert.equal(q.confirm.reason, "abnormal", "次の申し込みで貸出前の確認（abnormal）");
+  await call(fn.cancelReservation, W.rider2, { reservationId: r.reservationId });
+  o = W.ops("V-0001");
+  assert.equal(o.status, "maintenance_required");
+  assert.equal(o.maintReason.kind, "moderate_felt");
+  assert.deepEqual(o.markList, []);
+  assert.equal(W.openTickets("V-0001").find((t) => t.kind === "maintenance").reasonCode, "moderate_felt");
+  assert.ok(W.openTickets("V-0001").find((t) => t.kind === "maintenance").suspectedSince);
+  checkConsistent(W);
+});
+
+test("X15：申告「異常を感じた」が次の人の利用中に届く → 記録だけ（点検候補のまま）", async () => {
+  const W = makeWorld();
+  const { fn, call, NONCE } = W;
+  const { useId } = await rideBle(W);
+  await call(fn.relayResults, W.rider, { scene: "return", useId, results: [W.makeResult("DEV-0001", useId, "M")], nonce: NONCE });
+  const q = await call(fn.requestRental, W.rider2, { vehicleId: "V-0001" });
+  await call(fn.confirmRental, W.rider2, { requestId: q.requestId, nonce: NONCE });
+  await call(fn.answerReport, W.rider, { useId, answer: "felt" });
+  const o = W.ops("V-0001");
+  assert.equal(o.status, "in_use");
+  assert.equal(o.pendingAbnormal, null);
+  assert.deepEqual(o.markList, ["candidate"]);
+  assert.equal(W.db.doc("answers", `${useId}_report`).answer, "felt");
+  checkConsistent(W);
 });
 
 test("正常判定 → 貸出できる。要観察も同じ", async () => {
@@ -235,4 +304,43 @@ test("BLE 版でつながらなかった：申し込みで2回続くとデバイ
   await call(fn.relayResults, W.rider, { scene: "return", useId: c2.useId, results: [W.makeResult("DEV-0001", c2.useId, "N")], nonce: NONCE });
   assert.equal(W.ops("V-0001").unreachableCount, 0, "中継できたら0に戻る（FR-C16②）");
   assert.ok(W.ops("V-0001").markList.includes("device_fault"), "印は整備で外すまで残る");
+});
+
+test("貸出の申し込みの中で前の利用の中度判定が届く → 確認は出さず点検候補の印だけ（資料24 6.2、ADR-049）", async () => {
+  const W = makeWorld();
+  const { fn, call, NONCE } = W;
+  const { useId } = await rideBle(W);
+  W.advance(90);
+  await W.sweep();
+  const q = await call(fn.requestRental, W.rider2, { vehicleId: "V-0001" });
+  const rel = await call(fn.relayResults, W.rider2, { scene: "rental", requestId: q.requestId, results: [W.makeResult("DEV-0001", useId, "M")], nonce: NONCE });
+  assert.deepEqual(rel.confirm, { state: "none", reason: null });
+  const o = W.ops("V-0001");
+  assert.equal(o.status, "available");
+  assert.deepEqual(o.markList, ["candidate"], "「前回の結果が届いていない」印は外れ、点検候補が付く");
+  assert.equal(W.openTickets("V-0001")[0].reasonCode, "late_moderate");
+  assert.equal(W.use(useId).report, "none");
+  checkConsistent(W);
+});
+
+test("点検候補の車両がまた中度判定 → 点検候補のまま、申告は出す（BR-04②）", async () => {
+  const W = makeWorld();
+  const { fn, call, NONCE } = W;
+  const a = await rideBle(W);
+  await call(fn.relayResults, W.rider, { scene: "return", useId: a.useId, results: [W.makeResult("DEV-0001", a.useId, "M")], nonce: NONCE });
+  await call(fn.answerReport, W.rider, { useId: a.useId, answer: "not_felt" });
+  const since = W.ops("V-0001").marks.candidate.since;
+  W.advance(60);
+  const b = await rideBle(W, W.rider2);
+  await call(fn.relayResults, W.rider2, { scene: "return", useId: b.useId, results: [W.makeResult("DEV-0001", b.useId, "M")], nonce: NONCE });
+  const o = W.ops("V-0001");
+  assert.equal(o.status, "available");
+  assert.equal(Date.parse(o.marks.candidate.since), Date.parse(since), "点検候補になった時刻は最初のまま");
+  assert.equal(W.use(b.useId).report, "open");
+  const tk = W.openTickets("V-0001");
+  assert.deepEqual(tk.map((t) => [t.kind, t.reasonCode]), [["candidate", "moderate_waiting"]], "点検候補のチケットは1つのまま");
+  await call(fn.answerReport, W.rider2, { useId: b.useId, answer: "felt" });
+  assert.equal(W.ops("V-0001").status, "maintenance_required");
+  assert.equal(Date.parse(W.openTickets("V-0001")[0].suspectedSince), Date.parse(since));
+  checkConsistent(W);
 });
