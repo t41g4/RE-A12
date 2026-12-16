@@ -26,17 +26,21 @@ function countUnreachable(w, actor = ACTOR.SYSTEM, refs = {}) {
   }
 }
 
-/** 予約・申し込みが終わったとき、確認待ちの異常判定が残っていれば要メンテにする（資料24 5.6） */
-function maintFromPending(w, trigger, refs) {
+/**
+ * 予約・申し込みが終わったとき、確認待ちの異常判定が残っていれば要メンテにする（資料24 5.6）
+ * 理由は cause で分ける：late → late_abnormal、report（中度判定のあとの申告「異常を感じた」）→ moderate_felt（ADR-049）
+ */
+function maintFromPending(w, trigger, refs, actor = ACTOR.SYSTEM) {
   const o = w.b.ops;
   const pa = o.pendingAbnormal;
-  const ticketId = openTicket(w, "maintenance", "late_abnormal", { resultId: pa.resultId });
+  const kind = pa.cause === "report" ? "moderate_felt" : "late_abnormal";
+  const ticketId = openTicket(w, "maintenance", kind, { resultId: pa.resultId });
   transition(w, {
     from: o.status,
     to: STATUS.MAINT,
     trigger,
-    actor: ACTOR.SYSTEM,
-    maintReason: { kind: "late_abnormal", resultId: pa.resultId, answer: null, at: w.now },
+    actor,
+    maintReason: { kind, resultId: pa.resultId, answer: pa.cause === "report" ? "felt" : null, at: w.now },
     refs: { ...refs, resultId: pa.resultId, ticketId },
   });
   o.pendingAbnormal = null;
@@ -90,11 +94,8 @@ function settle(w) {
       u.report = "no_answer";
       plan.put("uses", u);
       plan.merge("answers", `${u.id}_report`, { answer: "no_answer", answeredAt: u.reportDeadline });
-      if (isCur && o.status === STATUS.MAINT && !u.reportRecordOnly && o.maintReason && o.maintReason.kind === "abnormal") {
-        setTicketReason(w, "maintenance", "abnormal_no_answer");
-        o.maintReason = { ...o.maintReason, answer: "no_answer" };
-        plan.put("vehicleOps", o);
-      }
+      // 中度判定の車両は点検候補のまま（BR-03⑤。ADR-049）。チケットの理由だけ直す
+      if (o.marks.candidate) setTicketReason(w, "candidate", "moderate_no_answer");
     }
     // ④ Wi-Fi 版の利用開始
     if (u.startPending && passed(u.startDeadline, now)) {

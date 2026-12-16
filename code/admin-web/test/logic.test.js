@@ -59,7 +59,8 @@ test("検知できない状態の理由と、要メンテの理由", () => {
   assert.equal(undetectableText({ marks: { deviceFault: { reason: "unreachable" } } }), "デバイスの不調：貸出のときに2回続けてやり取りできない");
   assert.equal(undetectableText({ marks: { candidate: {} } }), null);
   const t = Date.UTC(2026, 11, 13, 11, 1);
-  assert.equal(maintReasonText({ maintReason: { kind: "abnormal", answer: "felt", at: t } }), "異常判定（12/13 20:01）・返却時の申告「異常を感じた」");
+  assert.equal(maintReasonText({ maintReason: { kind: "abnormal", answer: null, at: t } }), "異常判定（12/13 20:01）");
+  assert.equal(maintReasonText({ maintReason: { kind: "moderate_felt", answer: "felt", at: t } }), "中度判定（12/13 20:01）・返却時の申告「異常を感じた」");
   assert.deepEqual(markCodes({ marks: { candidate: {}, deviceFault: {} } }), ["candidate", "device_fault"]);
 });
 

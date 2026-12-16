@@ -333,12 +333,12 @@ struct ReportCard: View {
                     .background(RoundedRectangle(cornerRadius: 12).fill(Theme.alert))
                 }
                 if expanded {
-                    Text("この車両に異常の疑いがあります。乗っていて異常を感じましたか？")
+                    Text("乗っていて、いつもと違う感じはありましたか？")   // 資料38 1章 No.9（案A。T61）
                         .font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                     HStack(spacing: 12) {
-                        Button("感じた") { session.answerReport(felt: true) }
+                        Button("あった") { session.answerReport(felt: true) }
                             .buttonStyle(PrimaryButtonStyle())
-                        Button("感じなかった") { session.answerReport(felt: false) }
+                        Button("なかった") { session.answerReport(felt: false) }
                             .buttonStyle(PrimaryButtonStyle())
                     }
                     .disabled(session.busy)

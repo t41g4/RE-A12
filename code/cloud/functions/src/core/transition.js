@@ -3,6 +3,7 @@
 "use strict";
 
 const { STATUS, MARKS, ALLOWED_TRANSITIONS } = require("./codes");
+const { closeTickets, openOf } = require("./tickets");
 const { precondition } = require("../errors");
 
 const allowed = (from, to) => from === to || ALLOWED_TRANSITIONS.some(([f, t]) => f === from && t === to);
@@ -60,6 +61,21 @@ function transition(w, t) {
   o.marks = o.marks || {};
   const added = [];
   const removed = [];
+
+  // 点検候補の車両が要メンテになるときは、どのきっかけでも、点検候補の印を外してチケットを閉じ、
+  // 点検候補になった時刻を要メンテ車両のチケットに引き継ぐ（資料24 4.6、ADR-049 の16）。
+  // 呼ぶ側は、要メンテ車両のチケットを先に開いておく。
+  if (t.to === STATUS.MAINT && from !== STATUS.MAINT && o.marks.candidate) {
+    const since = o.marks.candidate.since ?? null;
+    closeTickets(w, ["candidate"], "moved_to_maintenance", null);
+    delete o.marks.candidate;
+    removed.push(MARKS.candidate);
+    const mt = openOf(w, "maintenance");
+    if (mt && !mt.suspectedSince) {
+      mt.suspectedSince = since;
+      plan.put("tickets", mt);
+    }
+  }
   for (const [k, v] of Object.entries(t.addMarks || {})) {
     if (!MARKS[k]) throw new Error(`知らない印 ${k}`);
     if (!o.marks[k]) { o.marks[k] = v; added.push(MARKS[k]); }
@@ -80,7 +96,8 @@ function transition(w, t) {
     o.maintReason = null;
   }
 
-  const changed = t.to !== from || added.length > 0 || removed.length > 0;
+  // t.always：状態も印も変わらなくても履歴を書く（申告「異常を感じた」で確認待ちにしたときなど）
+  const changed = t.to !== from || added.length > 0 || removed.length > 0 || !!t.always;
   syncVehicle(w);
   if (changed) {
     const r = t.refs || {};

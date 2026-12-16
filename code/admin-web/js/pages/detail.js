@@ -73,7 +73,7 @@ startPage({
           ${v.dummy ? html`<span class="muted">（表示用のダミー車両）</span>` : ""}
         </div>
         ${reason ? html`<p class="reason"><b>要メンテの理由：</b>${reason}</p>` : ""}
-        ${v.pendingAbnormal ? html`<p class="banner info">遅れて届いた異常判定があります（貸出前に確かめる。${fmtTime(v.pendingAbnormal.since)}）</p>` : ""}
+        ${v.pendingAbnormal ? html`<p class="banner info">${v.pendingAbnormal.cause === "report" ? "返却時の申告で「異常を感じた」と答えがありました" : "遅れて届いた異常判定があります"}（貸出前に確かめる。${fmtTime(v.pendingAbnormal.since)}）</p>` : ""}
         ${["reserved", "in_use"].includes(v.status) ? html`<p class="note">${label("status", v.status)}の車両は、利用者がいるため点検の操作はできません。返却を待ってください。</p>` : ""}
         ${canOperate(role) && (can.startInspection || can.inspect || can.serviceDevice) ? html`
         <div class="actions">

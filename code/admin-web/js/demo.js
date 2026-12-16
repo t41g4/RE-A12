@@ -4,7 +4,7 @@
 // - 画面は HTML ごとに分かれているので、データはブラウザの localStorage に置き、
 //   ほかのタブの変更も storage イベントで届く（2つのタブで「同時に操作したとき」を試せる。資料30 7章）
 // - 関数（IF-W02〜W05）は、資料29 5.10〜5.13 の処理をこのファイルの中でまねる。本物は T42 で作る
-// - ブラウザのコンソールから demo.receiveResult("V-9006", "A") などで「結果が届いた」をまねられる（W-M3 の確かめ用）
+// - ブラウザのコンソールから demo.receiveResult("V-9006", "A") などで「結果が届いた」をまねられる（W-M3 の確かめ用）。"M" で中度判定（T61）
 
 const STORE_KEY = "re-a12-admin-web-demo-v1";
 const SESSION_KEY = "re-a12-admin-web-demo-user";
@@ -60,8 +60,8 @@ function result(id, vehicleId, useId, j, at, o = {}) {
     receivedAt: at, timing: o.timing ?? "on_time", handling: o.handling ?? "applied", mixed: false, mount: o.mount ?? "ok",
     unreadable: null, fmt: 1, j, why: o.why, tdev: o.tdev ?? 2.4, trng: o.trng ?? 3.1,
     qc: { drop: 0, clip: 0, g: 9.81, stuck: 0, nmove: o.nmove ?? 48, savef: 0 },
-    bat: null, cfg: "C-2026.12.11-01", fw: o.fw ?? "1.0.0-wifi", lost: 0, npos: j === "A" ? 9 : 0, mc: j === "A" ? 5 : 0,
-    lmax: j === "A" ? -3.2 : -14.8, dur: 900,
+    bat: null, cfg: "C-2026.12.11-01", fw: o.fw ?? "1.0.0-wifi", lost: 0, npos: j === "A" ? 9 : j === "M" ? 4 : 0, mc: j === "A" ? 5 : j === "M" ? 2 : 0,
+    lmax: j === "A" ? -3.2 : j === "M" ? -8.5 : -14.8, dur: 900,
   };
 }
 
@@ -69,7 +69,8 @@ function ticket(vehicleId, kind, reasonCode, createdAt, o = {}) {
   const priority = { maintenance: "high", candidate: "medium", mount: "low", device: "low" }[kind];
   return {
     vehicleId, kind, priority, state: o.state ?? "open", reasonCode, createdAt, workingAt: o.workingAt ?? null,
-    closedAt: null, closedBy: null, closeReason: null, refs: { resultId: o.resultId ?? null, useId: o.useId ?? null, inspectionId: null },
+    closedAt: null, closedBy: null, closeReason: null, suspectedSince: o.suspectedSince ?? null,
+    refs: { resultId: o.resultId ?? null, useId: o.useId ?? null, inspectionId: null },
   };
 }
 
@@ -88,28 +89,27 @@ export function seed(now = Date.now()) {
   const rider = { kind: "rider", uid: null, name: null };
   const staffB = { kind: "staff", uid: "demo-staff2", name: "整備B（デモ）" };
 
-  // V-0001：実車。返却の異常判定＋申告「異常を感じた」で要メンテ
+  // V-0001：実車。返却の異常判定で要メンテ（申告は出さない。ADR-049）
   const r1 = add("results", "DEV-0001-000041", result("DEV-0001-000041", "V-0001", "useDemo0001", "A", now - 13 * MIN, { tdev: 3.2, trng: 4.0 }));
   add("results", "DEV-0001-000040", result("DEV-0001-000040", "V-0001", "useDemo0000", "N", now - 2 * DAY));
-  add("answers", "useDemo0001_report", { kind: "report", vehicleId: "V-0001", useId: "useDemo0001", requestId: null, resultId: r1, reason: "abnormal", answer: "felt", recordOnly: false, shownAt: now - 13 * MIN, answeredAt: now - 12 * MIN });
-  const t1 = add("tickets", "tDemo01", ticket("V-0001", "maintenance", "abnormal_felt", now - 13 * MIN, { resultId: r1, useId: "useDemo0001" }));
+  const t1 = add("tickets", "tDemo01", ticket("V-0001", "maintenance", "abnormal", now - 13 * MIN, { resultId: r1, useId: "useDemo0001" }));
   add("events", "eDemo01", event("V-0001", now - 40 * MIN, "available", "reserved", "reserved", { actor: rider }));
   add("events", "eDemo02", event("V-0001", now - 35 * MIN, "reserved", "in_use", "rental_confirmed", { actor: rider, refs: { useId: "useDemo0001" } }));
   add("events", "eDemo03", event("V-0001", now - 13 * MIN, "in_use", "maintenance_required", "result_abnormal", { actor: dev, refs: { useId: "useDemo0001", resultId: r1, ticketId: t1 } }));
   db.vehicleOps["V-0001"] = ops("V-0001", "maintenance_required", {
     statusSince: now - 13 * MIN, deviceId: "DEV-0001", path: "wifi",
-    maintReason: { kind: "abnormal", resultId: r1, answer: "felt", at: now - 13 * MIN },
+    maintReason: { kind: "abnormal", resultId: r1, answer: null, at: now - 13 * MIN },
     lastResult: { resultId: r1, j: "A", at: now - 13 * MIN, tdev: 3.2, trng: 4.0, timing: "on_time" }, lastContactAt: now - 1 * MIN,
   });
 
-  // V-9001：点検候補（異常判定・申告「異常は感じなかった」）
-  const r2 = add("results", "DEV-9001-000210", result("DEV-9001-000210", "V-9001", "useDemo9001", "A", now - 93 * MIN, { via: "ble", scene: "return", fw: "1.0.0-ble" }));
-  add("answers", "useDemo9001_report", { kind: "report", vehicleId: "V-9001", useId: "useDemo9001", requestId: null, resultId: r2, reason: "abnormal", answer: "not_felt", recordOnly: false, shownAt: now - 93 * MIN, answeredAt: now - 92 * MIN });
-  const t2 = add("tickets", "tDemo02", ticket("V-9001", "candidate", "abnormal_not_felt", now - 92 * MIN, { resultId: r2 }));
-  add("events", "eDemo04", event("V-9001", now - 92 * MIN, "in_use", "available", "report_not_felt", { actor: rider, added: ["candidate"], refs: { resultId: r2, ticketId: t2 } }));
+  // V-9001：点検候補（中度判定・申告「異常は感じなかった」。ADR-049）
+  const r2 = add("results", "DEV-9001-000210", result("DEV-9001-000210", "V-9001", "useDemo9001", "M", now - 93 * MIN, { via: "ble", scene: "return", fw: "1.0.0-ble" }));
+  add("answers", "useDemo9001_report", { kind: "report", vehicleId: "V-9001", useId: "useDemo9001", requestId: null, resultId: r2, reason: "moderate", answer: "not_felt", shownAt: now - 93 * MIN, answeredAt: now - 92 * MIN });
+  const t2 = add("tickets", "tDemo02", ticket("V-9001", "candidate", "moderate_not_felt", now - 93 * MIN, { resultId: r2 }));
+  add("events", "eDemo04", event("V-9001", now - 93 * MIN, "in_use", "available", "result_moderate", { actor: dev, added: ["candidate"], refs: { resultId: r2, ticketId: t2 } }));
   db.vehicleOps["V-9001"] = ops("V-9001", "available", {
-    deviceId: "DEV-9001", path: "ble", marks: { candidate: { since: now - 92 * MIN, ticketId: t2, resultId: r2 } },
-    lastResult: { resultId: r2, j: "A", at: now - 93 * MIN, tdev: 1.8, trng: 2.9, timing: "on_time" }, lastContactAt: now - 93 * MIN,
+    deviceId: "DEV-9001", path: "ble", marks: { candidate: { since: now - 93 * MIN, ticketId: t2, resultId: r2 } },
+    lastResult: { resultId: r2, j: "M", at: now - 93 * MIN, tdev: 1.8, trng: 2.9, timing: "on_time" }, lastContactAt: now - 93 * MIN,
   });
 
   // V-9002：取り付け異常（傾きのずれが大きい）
@@ -442,11 +442,24 @@ export function createDemoBackend() {
       db.results[rid] = result(rid, vehicleId, v.cur.useId, j, now, { fw: `1.0.0-${v.path || "wifi"}`, via: v.path || "wifi" });
       v.lastResult = { resultId: rid, j, at: now, tdev: 2.4, trng: 3.1, timing: "on_time" };
       v.lastContactAt = now;
+      const devActor = { kind: "device", uid: null, name: null };
       if (j === "A") {
+        // 異常判定：申告なしで要メンテ。点検候補なら閉じて時刻を引き継ぐ（資料24 4.6、ADR-049）
+        const cand = v.marks.candidate;
         const tid = newId("t");
-        db.tickets[tid] = ticket(vehicleId, "maintenance", "abnormal_waiting", now, { resultId: rid, useId: v.cur.useId });
+        db.tickets[tid] = { ...ticket(vehicleId, "maintenance", cand ? "abnormal_repeat" : "abnormal", now, { resultId: rid, useId: v.cur.useId }), suspectedSince: cand ? cand.since : null };
+        if (cand) closeTickets(db, vehicleId, ["candidate"], "moved_to_maintenance", { uid: null, name: null }, now);
         v.maintReason = { kind: "abnormal", resultId: rid, answer: null, at: now };
-        transition(db, vehicleId, "maintenance_required", "result_abnormal", { kind: "device", uid: null, name: null }, { refs: { resultId: rid, ticketId: tid, useId: v.cur.useId }, now });
+        transition(db, vehicleId, "maintenance_required", "result_abnormal", devActor, { removeMarks: ["candidate"], refs: { resultId: rid, ticketId: tid, useId: v.cur.useId }, now });
+      } else if (j === "M") {
+        // 中度判定：点検候補（貸出は続ける）。デモでは申告の答えは待たない
+        let tid = v.marks.candidate?.ticketId;
+        if (!v.marks.candidate) {
+          tid = newId("t");
+          db.tickets[tid] = ticket(vehicleId, "candidate", "moderate_waiting", now, { resultId: rid, useId: v.cur.useId });
+          v.marks.candidate = { since: now, ticketId: tid, resultId: rid };
+        }
+        transition(db, vehicleId, "available", "result_moderate", devActor, { refs: { resultId: rid, ticketId: tid }, now });
       } else {
         transition(db, vehicleId, "available", j === "U" ? "result_undetermined" : "result_normal", { kind: "device", uid: null, name: null }, { refs: { resultId: rid }, now });
       }

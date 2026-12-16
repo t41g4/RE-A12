@@ -29,6 +29,7 @@ function openTicket(w, kind, reasonCode, refs = {}) {
     state: "open",
     reasonCode,
     createdAt: w.now,
+    suspectedSince: null, // 点検候補から要メンテに移ったとき、点検候補になった時刻（transition が書く。資料24 4.6、ADR-049 の16）
     workingAt: null,
     closedAt: null,
     closedBy: null,

@@ -84,13 +84,13 @@ test("U8：資料24 10章にない移り変わりを止める。印だけの変�
 
 test("U9：チケットは1台・1種類に1つ。優先度は種類で決まる。閉じる理由", () => {
   const w = work();
-  const a = openTicket(w, "maintenance", "abnormal_waiting");
-  const b = openTicket(w, "maintenance", "abnormal_felt");
+  const a = openTicket(w, "maintenance", "abnormal");
+  const b = openTicket(w, "maintenance", "moderate_felt");
   assert.equal(a, b);
   assert.equal(w.b.tickets.length, 1);
-  assert.equal(w.b.tickets[0].reasonCode, "abnormal_felt");
+  assert.equal(w.b.tickets[0].reasonCode, "moderate_felt");
   assert.equal(w.b.tickets[0].priority, "high");
-  openTicket(w, "candidate", "abnormal_not_felt");
+  openTicket(w, "candidate", "moderate_not_felt");
   assert.equal(w.b.tickets.find((t) => t.kind === "candidate").priority, "medium");
   openTicket(w, "mount", "mount");
   assert.equal(w.b.tickets.find((t) => t.kind === "mount").priority, "low");
@@ -112,7 +112,7 @@ test("U4：期限（予約・結果を待つ時間・申告・Wi-Fi の利用開
   assert.equal(w.b.ops.marks.notReceived.since.getTime(), just.getTime(), "印の since は締め切りの時刻");
 
   const w2 = work({ status: "maintenance_required", maintReason: { kind: "abnormal", resultId: "r" }, cur: { reservationId: null, requestId: null, useId: "u1" } }, {
-    uses: [{ id: "u1", phase: "returned", result: "received", report: "open", reportDeadline: later, reportRecordOnly: false }],
+    uses: [{ id: "u1", phase: "returned", result: "received", report: "open", reportDeadline: later }],
   });
   settle(w2);
   assert.equal(w2.b.uses.u1.report, "open", "締め切りの前");

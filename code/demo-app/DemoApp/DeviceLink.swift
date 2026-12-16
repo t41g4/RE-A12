@@ -282,7 +282,7 @@ final class FakeDevice {
     private(set) var last = "ok"
     /// つながるか（デモの操作「次の返却で結果が届かない」で、BLE 版の返却のときだけつながらなくする）
     var reachable: () -> Bool = { true }
-    /// 返却のときに作る判定（"N" 正常／"A" 異常判定）
+    /// 返却のときに作る判定（"N" 正常／"M" 中度判定／"A" 異常判定）
     var nextVerdict: () -> String = { "N" }
     private var resultSeq = 0
 

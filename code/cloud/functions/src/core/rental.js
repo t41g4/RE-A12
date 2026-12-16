@@ -5,7 +5,7 @@
 const { STATUS, ACTOR } = require("./codes");
 const { transition, syncVehicle } = require("./transition");
 const { openTicket } = require("./tickets");
-const { countUnreachable } = require("./settle");
+const { countUnreachable, maintFromPending } = require("./settle");
 const { ms, addSec, iso } = require("./work");
 const { precondition } = require("../errors");
 
@@ -73,14 +73,7 @@ function decideCancel(w, r) {
   plan.put("vehicleOps", o);
   if (o.status === STATUS.RESERVED) {
     if (o.pendingAbnormal) {
-      const pa = o.pendingAbnormal;
-      const ticketId = openTicket(w, "maintenance", "late_abnormal", { resultId: pa.resultId });
-      transition(w, {
-        from: STATUS.RESERVED, to: STATUS.MAINT, trigger: "reservation_cancelled", actor: ACTOR.RIDER,
-        maintReason: { kind: "late_abnormal", resultId: pa.resultId, answer: null, at: now },
-        refs: { reservationId: r.id, resultId: pa.resultId, ticketId },
-      });
-      o.pendingAbnormal = null;
+      maintFromPending(w, "reservation_cancelled", { reservationId: r.id }, ACTOR.RIDER); // 理由は cause で分ける（資料24 5.6）
     } else {
       transition(w, { from: STATUS.RESERVED, to: STATUS.AVAILABLE, trigger: "reservation_cancelled", actor: ACTOR.RIDER, refs: { reservationId: r.id } });
     }
@@ -177,7 +170,7 @@ function decideConfirm(w, uid, q, answer, hooks) {
     if (!answer) return;
     plan.put("answers", {
       id: `${q.id}_precheck`, kind: "precheck", vehicleId: b.vehicleId, useId: useId || null, requestId: q.id,
-      resultId: abnormalId, reason: reason || "none", answer, recordOnly: false, shownAt: q.createdAt, answeredAt: now,
+      resultId: abnormalId, reason: reason || "none", answer, shownAt: q.createdAt, answeredAt: now,
     });
   };
 
@@ -223,7 +216,6 @@ function decideConfirm(w, uid, q, answer, hooks) {
     report: "none",
     reportDeadline: null,
     reportExtended: false,
-    reportRecordOnly: false,
     settlement: null,
   };
   b.uses[u.id] = u;

@@ -67,7 +67,7 @@ test("E5（Wi-Fi）：確定 → 問い合わせで start → 返却 → return 
   assert.equal(s4.body.cmd, null, "結果を受け取ったら cur が空になる");
   assert.equal(W.ops(V).status, "maintenance_required");
   assert.equal(W.veh(V).rentable, false);
-  assert.equal(W.use(useId).report, "open");
+  assert.equal(W.use(useId).report, "none", "異常判定では申告を出さない（ADR-049）");
   assert.equal(W.db.doc("results", `${D}-100`).via, "wifi");
   assert.equal(W.db.doc("results", `${D}-100`).mixed, false);
   // E3：同じ結果をもう一度
@@ -174,7 +174,7 @@ test("遅れて届いた異常判定：予約が期限切れになったら要�
   assert.equal(W2.use(x.useId).report, "none", "遅れて届いた結果では申告を出さない");
 });
 
-test("利用中に遅れて届いた異常判定 → 点検候補。その利用もまた異常判定なら要メンテで申告は記録だけ（BR-04）", async () => {
+test("利用中に遅れて届いた異常判定 → 点検候補。その利用もまた異常判定なら要メンテ（申告なし。点検候補は閉じる。BR-04①）", async () => {
   const W = makeWorld();
   const a = await rentWifi(W);
   await W.sync(D, { use: a.useId });
@@ -194,13 +194,17 @@ test("利用中に遅れて届いた異常判定 → 点検候補。その利用
 
   await W.sync(D, { use: b.useId });
   await W.call(W.fn.startReturn, W.rider2, { useId: b.useId, method: "normal", stationId: "ST-01" });
+  const since = W.ops(V).marks.candidate.since;
   await W.sync(D, { use: "", results: [W.makeResult(D, b.useId, "A")] });
   const o = W.ops(V);
   assert.equal(o.status, "maintenance_required");
-  assert.equal(W.use(b.useId).reportRecordOnly, true);
-  assert.equal(W.openTickets(V).find((t) => t.kind === "maintenance").reasonCode, "abnormal_repeat");
-  await W.call(W.fn.answerReport, W.rider2, { useId: b.useId, answer: "not_felt" });
-  assert.equal(W.ops(V).status, "maintenance_required", "記録だけ");
+  assert.equal(W.use(b.useId).report, "none", "申告は出さない（BR-04①）");
+  assert.deepEqual(o.markList, [], "点検候補の印を外す（資料24 4.6）");
+  const mt = W.openTickets(V).find((t) => t.kind === "maintenance");
+  assert.equal(mt.reasonCode, "abnormal_repeat");
+  assert.equal(Date.parse(mt.suspectedSince), Date.parse(since));
+  assert.equal(W.tickets(V).find((t) => t.kind === "candidate").closeReason, "moved_to_maintenance");
+  assert.equal(W.openTickets(V).length, 1, "1台に高と中が並ばない");
   checkConsistent(W);
 });
 
@@ -259,4 +263,34 @@ test("フォームでの返却：Wi-Fi 版は結果が届く（資料20 6.4 の6
   // 2回目の返却の受付は同じ締め切りを返す
   const again = await W.call(W.fn.startReturn, W.rider, { useId: a.useId, method: "form", stationId: "ST-02", reason: "x" });
   assert.equal(again.resultDeadline, ret.resultDeadline);
+});
+
+test("遅れて届いた中度判定 → 点検候補の印だけ。申告は出さない。要メンテの車両では記録だけ（資料24 5.6、ADR-049）", async () => {
+  const W = makeWorld();
+  const { useId } = await rentWifi(W);
+  await W.sync(D, { use: useId });
+  await W.call(W.fn.startReturn, W.rider, { useId, method: "normal", stationId: "ST-01" });
+  W.advance(90);
+  await W.sweep();
+  await W.sync(D, { results: [W.makeResult(D, useId, "M")] });
+  const o = W.ops(V);
+  assert.equal(o.status, "available");
+  assert.deepEqual(o.markList, ["candidate"]);
+  assert.equal(W.openTickets(V)[0].reasonCode, "late_moderate");
+  assert.equal(W.use(useId).report, "none");
+  const res = W.db.doc("results", `${D}-100`);
+  assert.deepEqual([res.timing, res.handling, res.j], ["late", "late_applied", "M"]);
+  checkConsistent(W);
+
+  const W2 = makeWorld();
+  const x = await rentWifi(W2);
+  await W2.sync(D, { use: x.useId });
+  await W2.call(W2.fn.startReturn, W2.rider, { useId: x.useId, method: "normal", stationId: "ST-01" });
+  W2.advance(90);
+  await W2.sweep();
+  W2.db.data.vehicleOps[V].status = "maintenance_required";
+  W2.db.data.vehicles[V].rentable = false;
+  await W2.sync(D, { results: [W2.makeResult(D, x.useId, "M")] });
+  assert.deepEqual(W2.ops(V).markList, [], "要メンテの車両では記録だけ");
+  assert.equal(W2.openTickets(V).length, 0);
 });
