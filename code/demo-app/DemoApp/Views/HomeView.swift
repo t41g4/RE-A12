@@ -8,8 +8,6 @@ struct HomeView: View {
     @EnvironmentObject var session: AppSession
     @EnvironmentObject var store: DataStore
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
-    /// ステーションのシートの高さ。開いたときは全画面、下げると半分、さらに下げると閉じる（資料38 4.3）
-    @State private var stationDetent: PresentationDetent = .large
 
     var body: some View {
         ZStack {
@@ -17,13 +15,7 @@ struct HomeView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                topBar
-                HStack(alignment: .top) {
-                    Spacer()
-                    rightButtons
-                }
-                .padding(.trailing, 14)
-                .padding(.top, 14)
+                MapTopControls(position: $position, showSOS: false)
                 Spacer()
                 if let r = store.reservation {
                     ReservedCard(reservation: r)
@@ -32,61 +24,12 @@ struct HomeView: View {
                 }
             }
         }
-        .sheet(item: $session.selectedStation) { st in
-            StationSheet(station: st)
-                .presentationDetents([.fraction(0.5), .large], selection: $stationDetent)
-                .presentationDragIndicator(.hidden)
-                .presentationCornerRadius(28)
-                .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.5)))
-        }
-        .onChange(of: session.selectedStation) { _, new in
-            if new != nil { stationDetent = .large }
-        }
+        .stationSheet()
         .sheet(isPresented: $session.showMenu) { MenuSheet() }
         .sheet(isPresented: $session.showPlate) {
             PlateEntrySheet()
                 .presentationDetents([.height(320)])
         }
-    }
-
-    private var topBar: some View {
-        HStack(spacing: 10) {
-            DemoBadge()
-            Text("これはデモ版です。実際の貸出・請求はありません")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Spacer(minLength: 0)
-            if session.backend.isDemo {
-                Text("デモデータ").font(.caption2).foregroundStyle(Theme.gray)
-            }
-        }
-        .padding(.horizontal, 16).padding(.vertical, 14)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white).shadow(color: .black.opacity(0.12), radius: 6, y: 2))
-        .padding(.horizontal, 14)
-        .padding(.top, 6)
-    }
-
-    private var rightButtons: some View {
-        VStack(spacing: 16) {
-            roundButton("line.3.horizontal", label: "メニュー") { session.showMenu = true }
-            roundButton("location.north.fill", label: "現在地") {
-                withAnimation { position = .userLocation(fallback: .automatic) }
-            }
-            roundButton("magnifyingglass", label: "検索") { session.toast = "デモでは使えません" }
-        }
-    }
-
-    private func roundButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Theme.ink)
-                .frame(width: 62, height: 62)
-                .background(Circle().fill(Color.white).shadow(color: .black.opacity(0.15), radius: 5, y: 2))
-        }
-        .accessibilityLabel(label)
     }
 
     /// 下の帯：車種・借りる／返す（返すは見た目だけ）・QR（車両番号で借りる。SA-17）
@@ -128,8 +71,131 @@ struct HomeView: View {
     }
 }
 
+/// 地図の上の帯と右のボタン（メニュー・現在地・検索）。利用中は左に SOS（見た目だけ）。SA-02・SA-11 で使う
+struct MapTopControls: View {
+    @EnvironmentObject var session: AppSession
+    @Binding var position: MapCameraPosition
+    var showSOS: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                DemoBadge()
+                Text("これはデモ版です。実際の貸出・請求はありません")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                if session.backend.isDemo {
+                    Text("デモデータ").font(.caption2).foregroundStyle(Theme.gray)
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 14)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.white).shadow(color: .black.opacity(0.12), radius: 6, y: 2))
+            .padding(.horizontal, 14)
+            .padding(.top, 6)
+
+            HStack(alignment: .top) {
+                if showSOS {
+                    Button { session.toast = "デモでは使えません" } label: {
+                        Text("SOS")
+                            .font(.title2.weight(.heavy))
+                            .foregroundStyle(.white)
+                            .frame(width: 70, height: 70)
+                            .background(RoundedRectangle(cornerRadius: 24).fill(Theme.sos))
+                    }
+                    .accessibilityLabel("SOS（デモでは使えません）")
+                }
+                Spacer()
+                VStack(spacing: 16) {
+                    roundButton("line.3.horizontal", label: "メニュー") { session.showMenu = true }
+                    roundButton("location.north.fill", label: "現在地") {
+                        withAnimation { position = .userLocation(fallback: .automatic) }
+                    }
+                    roundButton("magnifyingglass", label: "検索") { session.toast = "デモでは使えません" }
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 14)
+        }
+    }
+
+    private func roundButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 62, height: 62)
+                .background(Circle().fill(Color.white).shadow(color: .black.opacity(0.15), radius: 5, y: 2))
+        }
+        .accessibilityLabel(label)
+    }
+}
+
+/// ステーションのシート（SA-03）を出す。開くと全画面、下げると半分、さらに下げると閉じる（資料38 4.3）
+private struct StationSheetPresenter: ViewModifier {
+    @EnvironmentObject var session: AppSession
+    @State private var detent: PresentationDetent = .large
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $session.selectedStation) { st in
+                StationSheet(station: st)
+                    .presentationDetents([.fraction(0.5), .large], selection: $detent)
+                    .presentationDragIndicator(.hidden)
+                    .presentationCornerRadius(28)
+                    .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.5)))
+            }
+            .onChange(of: session.selectedStation) { _, new in
+                if new != nil { detent = .large }
+            }
+    }
+}
+
+extension View {
+    func stationSheet() -> some View { modifier(StationSheetPresenter()) }
+}
+
+/// 返却予約の行（SA-07・SA-11）。予約があれば「P ステーション名 ◯時◯分までに返却してください キャンセル」、なければ案内
+struct ReturnReservationRow: View {
+    @EnvironmentObject var session: AppSession
+    @EnvironmentObject var store: DataStore
+    @State private var askCancel = false
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 10)) { ctx in
+            if let rr = session.returnReservation(at: ctx.date), let st = store.station(rr.stationId) {
+                HStack(spacing: 10) {
+                    Image(systemName: "p.circle.fill").font(.title2).foregroundStyle(Theme.navy)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(st.name).font(.headline).underline().foregroundStyle(Theme.ink)
+                        Text("\(Clock.hm.string(from: rr.expiresAt))までに返却してください")
+                            .font(.subheadline).foregroundStyle(Theme.gray)
+                    }
+                    Spacer()
+                    Button("キャンセル") { askCancel = true }
+                        .buttonStyle(OutlineButtonStyle())
+                }
+            } else {
+                HStack(spacing: 10) {
+                    Image(systemName: "p.circle.fill").font(.title2).foregroundStyle(Theme.navy)
+                    Text("返却予約されていません。地図上でお選びください。")
+                        .font(.subheadline).foregroundStyle(Theme.gray)
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .confirmationDialog("返却予約をキャンセルしますか？", isPresented: $askCancel, titleVisibility: .visible) {
+            Button("返却予約をキャンセルする", role: .destructive) { session.cancelReturnReservation() }
+            Button("閉じる", role: .cancel) {}
+        }
+    }
+}
+
 /// ステーションのピンを出す地図（SA-02、SA-11 でも使う）
 struct StationMap: View {
+    @EnvironmentObject var session: AppSession
     @EnvironmentObject var store: DataStore
     @Binding var position: MapCameraPosition
     var onTap: ((Station) -> Void)?
@@ -140,7 +206,8 @@ struct StationMap: View {
             ForEach(store.stations) { st in
                 Annotation(st.name, coordinate: st.coordinate, anchor: .bottom) {
                     StationPin(available: !store.vehicles(at: st.id).isEmpty,
-                               reserved: isReservedHere(st))
+                               reserved: isReservedHere(st),
+                               returnReserved: session.returnReservation(at: Date())?.stationId == st.id)
                         .onTapGesture { onTap?(st) }
                 }
                 .annotationTitles(.hidden)   // HELLO CYCLING と同じく、ピンの下に名前を出さない
@@ -160,9 +227,11 @@ struct StationMap: View {
 struct StationPin: View {
     let available: Bool
     var reserved = false
+    /// 返却予約のステーション：紺の丸に白い P（HELLO CYCLING と同じ。資料38 4.2）
+    var returnReserved = false
 
     var body: some View {
-        let fill = reserved ? Theme.navy : (available ? Theme.yellow : Theme.gray)
+        let fill = (reserved || returnReserved) ? Theme.navy : (available ? Theme.yellow : Theme.gray)
         ZStack(alignment: .top) {
             PinShape()
                 .fill(Color.white)
@@ -171,11 +240,17 @@ struct StationPin: View {
                 .fill(fill)
                 .frame(width: 48, height: 48)
                 .padding(.top, 5)
-            Image(systemName: "bicycle")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(reserved ? Color.white : Theme.ink.opacity(0.85))
-                .frame(width: 48, height: 48)
-                .padding(.top, 5)
+            Group {
+                if returnReserved {
+                    Text("P").font(.system(size: 26, weight: .heavy)).foregroundStyle(Color.white)
+                } else {
+                    Image(systemName: "bicycle")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(reserved ? Color.white : Theme.ink.opacity(0.85))
+                }
+            }
+            .frame(width: 48, height: 48)
+            .padding(.top, 5)
         }
         .frame(width: 58, height: 70)
     }
@@ -240,12 +315,8 @@ struct ReservedCard: View {
             }
             .padding(.horizontal, 20).padding(.vertical, 12)
 
-            HStack(spacing: 10) {
-                Image(systemName: "p.circle.fill").font(.title2).foregroundStyle(Theme.navy)
-                Text("返却予約されていません。地図上でお選びください。")
-                    .font(.subheadline).foregroundStyle(Theme.gray)
-            }
-            .padding(.horizontal, 20).padding(.bottom, 14)
+            ReturnReservationRow()
+                .padding(.horizontal, 20).padding(.bottom, 14)
 
             VStack(spacing: 10) {
                 Button("解錠して利用開始する") {

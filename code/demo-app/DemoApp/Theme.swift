@@ -19,6 +19,10 @@ enum Theme {
     static let checkBlue = Color(red: 0.13, green: 0.36, blue: 0.72)
     static let checkPale = Color(red: 0.91, green: 0.94, blue: 0.99)
     static let alert = Color(red: 0.86, green: 0.22, blue: 0.18)
+    /// 「利用中」の印
+    static let green = Color(red: 0.36, green: 0.62, blue: 0.40)
+    /// SOS のボタン（見た目だけ）
+    static let sos = Color(red: 0.84, green: 0.40, blue: 0.13)
 }
 
 /// 「DEMO」の印（全画面に出す）

@@ -17,7 +17,7 @@ HELLO CYCLING のアプリの流れを参考にした独自のデモで、運営
    - Action：**Reference files in place**（写しを作らない。こうすると `git pull` だけで直しが Xcode に届く。写しを作ると、リポジトリを新しくしても Xcode の中は古いまま）
    - Groups：Create folders
    - Targets：**アプリのターゲットにチェック**
-   - 入れたら TARGETS → Build Phases → **Compile Sources に `.swift` が12個あるか**、**Copy Bundle Resources に `station-ST-01.jpg` などがあるか**確かめる。ターゲットに入っていないとビルドは通るが中身が空のアプリになり、iPhone に入れるときに「not a valid bundle」「main executable could not be determined」で止まる
+   - 入れたら TARGETS → Build Phases → **Compile Sources に `.swift` が12個あるか**、**Copy Bundle Resources に `station-ST-01.jpg` などと `return-complete.png` があるか**確かめる。ターゲットに入っていないとビルドは通るが中身が空のアプリになり、iPhone に入れるときに「not a valid bundle」「main executable could not be determined」で止まる
 5. TARGETS →
    - General → Minimum Deployments：iOS 17.0
    - Info → + で次の2つを足す（値は日本語の説明文）
@@ -116,6 +116,8 @@ HELLO CYCLING のアプリの流れを参考にした独自のデモで、運営
 | `Views/MenuViews.swift` | SA-16 メニュー、デモの操作 |
 | `StationPhotos/station-<番号>.jpg` | ステーションのシートの上に出す画像（デモ用の絵）。写真に差し替えるときは同じ名前で置く |
 | `../tools/make_station_photos.py` | デモ用の絵を作る（`pip install cairocffi pillow`、`python3 code/demo-app/tools/make_station_photos.py code/demo-app/DemoApp/StationPhotos`） |
+| `Illustrations/return-complete.png` | 返却完了の画面（SA-14）の絵。自作（HELLO CYCLING の絵は使わない） |
+| `../tools/make_return_illustration.py` | 返却完了の絵を作る（`python3 code/demo-app/tools/make_return_illustration.py code/demo-app/DemoApp/Illustrations/return-complete.png`） |
 
 ## 6. まだのこと
 

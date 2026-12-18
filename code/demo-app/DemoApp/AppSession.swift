@@ -61,6 +61,16 @@ final class AppSession: ObservableObject {
     @Published var showDemoControls = false
     @Published var toast: String?
     @Published var reportSent = false
+    /// 返却予約（模擬。アプリの中だけ。端末に残す）
+    @Published private(set) var returnReservationStore: ReturnReservation? = nil {
+        didSet {
+            if let r = returnReservationStore, let d = try? JSONEncoder().encode(r) {
+                UserDefaults.standard.set(d, forKey: "returnReservation")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "returnReservation")
+            }
+        }
+    }
 
     private var link: DeviceLink?
     private var currentRequest: RentalRequestResult?
@@ -76,6 +86,9 @@ final class AppSession: ObservableObject {
     init() {
         backend = BackendFactory.make()
         dismissedUses = Set(UserDefaults.standard.stringArray(forKey: "dismissedUses") ?? [])
+        if let d = UserDefaults.standard.data(forKey: "returnReservation") {
+            returnReservationStore = try? JSONDecoder().decode(ReturnReservation.self, from: d)
+        }
         // @Published は値が変わる前に知らせるので、新しい値を受け取って次の回で処理する
         store.$use.sink { [weak self] u in
             Task { @MainActor in self?.syncStage(use: u) }
@@ -114,6 +127,32 @@ final class AppSession: ObservableObject {
         stage = .browsing
     }
 
+    // MARK: 返却予約（SA-18。模擬・アプリの中だけ。資料38 4.19）
+
+    /// 有効な返却予約（期限が過ぎていれば nil）
+    func returnReservation(at now: Date) -> ReturnReservation? {
+        guard let r = returnReservationStore, r.expiresAt > now else { return nil }
+        return r
+    }
+
+    /// 返却予約ができるか：予約中か利用中のときだけ（HELLO CYCLING と同じく、借りていないときは押せない）
+    var canReserveReturn: Bool {
+        store.reservation != nil || (store.use?.isActive ?? false)
+    }
+
+    func reserveReturn(at station: Station) {
+        returnReservationStore = ReturnReservation(stationId: station.id, expiresAt: Date().addingTimeInterval(ReturnReservation.validFor))
+    }
+
+    func cancelReturnReservation() {
+        returnReservationStore = nil
+        toast = "返却予約をキャンセルしました"
+    }
+
+    private func clearReturnReservation() {
+        returnReservationStore = nil
+    }
+
     // MARK: 予約（SA-03〜SA-08）
 
     func reserve(_ v: Vehicle) {
@@ -146,6 +185,7 @@ final class AppSession: ObservableObject {
             defer { busy = false }
             do {
                 try await backend.cancelReservation(reservationId: r.id)
+                clearReturnReservation()
                 popup = .cancelled
             } catch {
                 expectingReservationEnd = false
@@ -162,6 +202,7 @@ final class AppSession: ObservableObject {
         // 予約がなくなった：自分で取り消した・借りた以外なら、有効時間が過ぎた
         if lastReservationId != nil && !expectingReservationEnd && stage == .browsing && popup == nil {
             popup = .reservationExpired
+            clearReturnReservation()
         }
         lastReservationId = nil
         expectingReservationEnd = false
@@ -268,6 +309,7 @@ final class AppSession: ObservableObject {
                 currentRequest = nil
                 stage = .browsing
                 popup = .punctureThanks
+                clearReturnReservation()
                 UIApplication.shared.isIdleTimerDisabled = false
                 return
             }
@@ -340,12 +382,18 @@ final class AppSession: ObservableObject {
     private func stationForReturn() async -> Station? {
         let candidates = store.stations.filter { !$0.dummy }
         if demo?.settings.skipLocationCheck == true {
+            if let rr = returnReservation(at: Date()), let st = candidates.first(where: { $0.id == rr.stationId }) { return st }
             return candidates.first
         }
         guard let loc = await location.currentLocation() else {
             popup = .message(title: "位置情報を取得できませんでした",
                              body: "位置情報の利用を許可して、もう一度お試しください。返却できないときは「返却できないとき」から返却を頼めます。")
             return nil
+        }
+        // 返却予約のステーションの近くにいれば、そこに返す。いなければ一番近いステーション（返却予約は返せる場所を縛らない【仮】）
+        if let rr = returnReservation(at: Date()), let st = candidates.first(where: { $0.id == rr.stationId }),
+           loc.distance(from: st.location) <= LocationService.returnRadius {
+            return st
         }
         let nearest = candidates.min { loc.distance(from: $0.location) < loc.distance(from: $1.location) }
         guard let st = nearest, loc.distance(from: st.location) <= LocationService.returnRadius else {
@@ -417,6 +465,7 @@ final class AppSession: ObservableObject {
             UserDefaults.standard.set(Array(dismissedUses), forKey: "dismissedUses")
         }
         reportSent = false
+        clearReturnReservation()
         stage = .browsing
     }
 
