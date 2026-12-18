@@ -64,7 +64,7 @@ export const LABELS = {
   maintReason: {
     abnormal: "異常判定",
     moderate_felt: "中度判定", // 申告の答え（異常を感じた）は maintReasonText が足す（ADR-049）
-    precheck_puncture: "貸出前の確認で「パンクしている」",
+    precheck_puncture: "利用者が「パンクしている」と答えた（貸出前の確認・予約中の申し出）", // 予約中の申し出もこのコードで記録される（資料26 4.4、ADR-056）
     late_abnormal: "遅れて届いた異常判定",
     not_received_felt: "結果が2回続けて届かなかった", // 申告の答えは maintReasonText が足す（ADR-054）
   },
@@ -124,7 +124,7 @@ export const LABELS = {
     moderate_not_felt: "中度判定・申告：異常は感じなかった",
     moderate_no_answer: "中度判定・申告：答えなかった",
     late_moderate: "遅れて届いた中度判定",
-    precheck_puncture: "貸出前の確認で「パンクしている」",
+    precheck_puncture: "利用者が「パンクしている」と答えた（貸出前の確認・予約中の申し出）", // 予約中の申し出もこのコードで記録される（資料26 4.4、ADR-056）
     precheck_abnormal: "貸出前の確認で異常判定",
     late_abnormal: "遅れて届いた異常判定",
     not_received_felt: "結果が2回続けて届かなかった・申告：異常を感じた",
@@ -146,7 +146,7 @@ export const LABELS = {
     reservation_cancelled: "予約の取り消し",
     reservation_expired: "予約の期限切れ",
     rental_confirmed: "貸出の確定",
-    precheck_puncture: "貸出前の確認で「パンクしている」",
+    precheck_puncture: "利用者が「パンクしている」と答えた（貸出前の確認・予約中の申し出）", // 予約中の申し出もこのコードで記録される（資料26 4.4、ADR-056）
     result_normal: "結果（正常判定・要観察）",
     result_moderate: "結果（中度判定）",
     result_abnormal: "結果（異常判定）",
