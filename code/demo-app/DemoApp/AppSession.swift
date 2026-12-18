@@ -62,6 +62,12 @@ final class AppSession: ObservableObject {
     @Published var toast: String?
     @Published var reportSent = false
     /// 返却予約（模擬。アプリの中だけ。端末に残す）
+    /// 返却の位置の確かめを飛ばす（デモ用。デモデータでも Firebase につないでいても使える。ADR-057）。
+    /// オンなら、返却予約のステーションに返す。返却予約がなければ、借りたステーションに返す
+    @Published var skipReturnLocationCheck: Bool = UserDefaults.standard.bool(forKey: "skipReturnLocationCheck") {
+        didSet { UserDefaults.standard.set(skipReturnLocationCheck, forKey: "skipReturnLocationCheck") }
+    }
+
     @Published private(set) var returnReservationStore: ReturnReservation? = nil {
         didSet {
             if let r = returnReservationStore, let d = try? JSONEncoder().encode(r) {
@@ -382,8 +388,11 @@ final class AppSession: ObservableObject {
 
     private func stationForReturn() async -> Station? {
         let candidates = store.stations.filter { !$0.dummy }
-        if demo?.settings.skipLocationCheck == true {
+        if skipReturnLocationCheck {
+            // デモ用：その場にいなくても、返却予約のステーションへ車両を移せる（ADR-057）
             if let rr = returnReservation(at: Date()), let st = candidates.first(where: { $0.id == rr.stationId }) { return st }
+            if let u = store.use, let v = store.vehicles.first(where: { $0.id == u.vehicleId }),
+               let st = candidates.first(where: { $0.id == v.stationId }) { return st }
             return candidates.first
         }
         guard let loc = await location.currentLocation() else {
