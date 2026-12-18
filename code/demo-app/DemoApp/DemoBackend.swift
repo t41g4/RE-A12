@@ -45,7 +45,6 @@ final class DemoSettings: ObservableObject {
     /// 待ち時間を短くする（結果を待つ 30秒→10秒、申告 90秒→30秒、延長 120秒→30秒）
     @Published var shortWaits = false
     /// 返却の位置の確かめを飛ばす（屋内で試すとき）
-    @Published var skipLocationCheck = false
 }
 
 @MainActor

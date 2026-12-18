@@ -30,6 +30,13 @@ struct MenuSheet: View {
                         Text("位置情報や通信のエラーで返却できないときに、フォームで返却を頼めます（SA-13）")
                     }
                 }
+                Section {
+                    Toggle("返却の位置の確かめを飛ばす", isOn: $session.skipReturnLocationCheck)
+                } header: {
+                    Text("デモの設定")
+                } footer: {
+                    Text("オンにすると、その場にいなくても、返却予約のステーションに返します（返却予約がなければ借りたステーション）。屋内で試すときや、車両を別のステーションへ移して見せるときに使います。本番にはない操作です")
+                }
                 if let demo = session.demo {
                     Section {
                         NavigationLink {
@@ -100,7 +107,6 @@ struct DemoControlsView: View {
             }
             Section("試しやすくする") {
                 Toggle("待ち時間を短くする", isOn: $settings.shortWaits)
-                Toggle("返却の位置の確かめを飛ばす", isOn: $settings.skipLocationCheck)
             }
             Section {
                 Button("V-0001 に「前回の結果が届いていない」印を付ける") { demo.markNotReceived() }
