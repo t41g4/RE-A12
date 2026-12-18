@@ -214,6 +214,7 @@ function decideConfirm(w, uid, q, answer, hooks) {
     result: null,
     resultReceivedAt: null,
     report: "none",
+    reportReason: null, // moderate／not_received（ADR-049・ADR-054）
     reportDeadline: null,
     reportExtended: false,
     settlement: null,

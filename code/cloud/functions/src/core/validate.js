@@ -87,6 +87,7 @@ const v = {
       // 位置（location）は受け取っても使わない・残さない（N-E5）
     };
   },
+  checkReturn: (data) => { const d = obj(data); return { useId: str(d, "useId", RE.docId) }; },
   startReportAnswer: (data) => { const d = obj(data); return { useId: str(d, "useId", RE.docId) }; },
   answerReport: (data) => { const d = obj(data); return { useId: str(d, "useId", RE.docId), answer: oneOf(d, "answer", ["felt", "not_felt"]) }; },
   // 管理Web（入力の名前は T43 で決めた。資料20 8章）

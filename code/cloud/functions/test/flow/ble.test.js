@@ -345,3 +345,97 @@ test("点検候補の車両がまた中度判定 → 点検候補のまま、申
   assert.equal(Date.parse(W.openTickets("V-0001")[0].suspectedSince), Date.parse(since));
   checkConsistent(W);
 });
+
+// --- 結果が2回続けて届かないときの申告（ADR-054） ----------------------------------
+
+test("結果が2回続けて届かない → 2回目の締め切りで申告（not_received）→「あった」→ 要メンテ（not_received_felt）", async () => {
+  const W = makeWorld();
+  const { fn, call } = W;
+  const wait = CONFIG_DEFAULTS.resultWaitSec;
+  const first = await rideBle(W);
+  W.advance(wait);
+  const c1 = await call(fn.checkReturn, W.rider, { useId: first.useId });
+  assert.deepEqual(c1, { result: "not_received", report: "none", reportDeadline: null }, "1回目は申告を出さない");
+  assert.deepEqual(W.ops("V-0001").markList, ["not_received"]);
+
+  const second = await rideBle(W, W.rider2);
+  W.advance(wait - 1);
+  const c2 = await call(fn.checkReturn, W.rider2, { useId: second.useId });
+  assert.equal(c2.result, "waiting", "締め切りの前は待つ");
+  W.advance(1);
+  const c3 = await call(fn.checkReturn, W.rider2, { useId: second.useId });
+  assert.equal(c3.result, "not_received", "見回りを待たずに当たる");
+  assert.equal(c3.report, "open");
+  assert.ok(c3.reportDeadline);
+  const u = W.use(second.useId);
+  assert.equal(u.reportReason, "not_received");
+  const a = W.db.doc("answers", `${second.useId}_report`);
+  assert.deepEqual([a.reason, a.resultId, a.answer], ["not_received", null, null]);
+  assert.equal(W.ops("V-0001").status, "available");
+  checkConsistent(W);
+
+  await call(fn.answerReport, W.rider2, { useId: second.useId, answer: "felt" });
+  const o = W.ops("V-0001");
+  assert.equal(o.status, "maintenance_required");
+  assert.equal(o.maintReason.kind, "not_received_felt");
+  assert.equal(W.openTickets("V-0001").find((t) => t.kind === "maintenance").reasonCode, "not_received_felt");
+  checkConsistent(W);
+});
+
+test("結果が2回続けて届かないときの申告：「なかった」・答えない → 印を残して貸出できる。次の人に貸出前の確認", async () => {
+  for (const answer of ["not_felt", null]) {
+    const W = makeWorld();
+    const { fn, call } = W;
+    const wait = CONFIG_DEFAULTS.resultWaitSec;
+    await rideBle(W);
+    W.advance(wait);
+    await W.sweep();
+    const second = await rideBle(W, W.rider2);
+    W.advance(wait);
+    await W.sweep(); // アプリが呼ばなくても、見回りで申告が開く
+    assert.equal(W.use(second.useId).report, "open");
+    if (answer) {
+      await call(fn.answerReport, W.rider2, { useId: second.useId, answer });
+    } else {
+      W.advance(CONFIG_DEFAULTS.reportAnswerSec);
+      await W.sweep();
+      assert.equal(W.use(second.useId).report, "no_answer");
+    }
+    const o = W.ops("V-0001");
+    assert.equal(o.status, "available", String(answer));
+    assert.deepEqual(o.markList, ["not_received"]);
+    assert.equal(W.openTickets("V-0001").length, 0, "チケットは作らない");
+    const q = await call(fn.requestRental, W.rider, { vehicleId: "V-0001" });
+    assert.deepEqual(q.confirm, { state: "after_relay", reason: "not_received" });
+    checkConsistent(W);
+  }
+});
+
+test("結果が2回続けて届かないときの申告：答える前に次の人が予約 →「あった」で確認待ち → 予約が切れたら要メンテ", async () => {
+  const W = makeWorld();
+  const { fn, call } = W;
+  const wait = CONFIG_DEFAULTS.resultWaitSec;
+  await rideBle(W);
+  W.advance(wait);
+  await W.sweep();
+  const second = await rideBle(W, W.rider2);
+  W.advance(wait);
+  await call(fn.checkReturn, W.rider2, { useId: second.useId });
+  await call(fn.reserve, W.rider, { vehicleId: "V-0001" });
+  await call(fn.answerReport, W.rider2, { useId: second.useId, answer: "felt" });
+  assert.equal(W.ops("V-0001").status, "reserved");
+  assert.equal(W.ops("V-0001").pendingAbnormal.cause, "not_received_report");
+  W.advance(CONFIG_DEFAULTS.reservationSec);
+  await W.sweep();
+  const o = W.ops("V-0001");
+  assert.equal(o.status, "maintenance_required");
+  assert.deepEqual([o.maintReason.kind, o.maintReason.answer], ["not_received_felt", "felt"]);
+  checkConsistent(W);
+});
+
+test("checkReturn：ほかの人の利用1回は読めない", async () => {
+  const W = makeWorld();
+  const { fn, call } = W;
+  const { useId } = await rideBle(W);
+  await assert.rejects(call(fn.checkReturn, W.rider2, { useId }), (e) => /use_not_found|not-found/.test(String(e.code) + String(e.message) + JSON.stringify(e.details || {})));
+});

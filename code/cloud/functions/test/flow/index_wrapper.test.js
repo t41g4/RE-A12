@@ -7,9 +7,9 @@ const assert = require("node:assert/strict");
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || "demo-re-a12";
 const fns = require("../../index");
 
-test("公開する関数は15個", () => {
+test("公開する関数は16個", () => {
   assert.deepEqual(Object.keys(fns).sort(), [
-    "answerReport", "cancelReservation", "confirmRental", "deviceSync", "recordCandidateInspection", "recordDeviceService",
+    "answerReport", "cancelReservation", "checkReturn", "confirmRental", "deviceSync", "recordCandidateInspection", "recordDeviceService",
     "relayResults", "reportDeviceUnreachable", "requestRental", "reserve", "resolveInspection", "startInspection",
     "startReportAnswer", "startReturn", "sweepDeadlines",
   ]);

@@ -502,19 +502,16 @@ final class AppSession: ObservableObject {
         if u.isActive {
             if stage != .formReturn && stage != .returnProgress { stage = .riding }
         } else if u.isWaitingResult {
-            if !forcedSettlement.contains(u.id) {
-                stage = .returnProgress
-                watchResultDeadline(u)
-            } else {
-                stage = .settlement
-            }
+            stage = forcedSettlement.contains(u.id) ? .settlement : .returnProgress
+            watchResultDeadline(u)
         } else if u.phase == "returned" {
             stage = .settlement
         }
     }
 
-    /// 結果を待つ締め切りを過ぎたら、クラウドが「届かなかった」に書き換えるのを待たずに返却完了を出す。
-    /// クラウドは締め切りを、だれかが触れたときか1分ごとの見回りで当てる（ADR-046）ため、待つと最長で締め切り＋1分かかる（12/18 に起きた）
+    /// 結果を待つ締め切りを過ぎたら、クラウドに期限を当ててもらい（`checkReturn`）、返却完了を出す。
+    /// クラウドは締め切りを、だれかが触れたときか1分ごとの見回りで当てる（ADR-046）ため、待つと最長で締め切り＋1分かかる（12/18 に起きた）。
+    /// 結果が2回続けて届かなかったときの申告も、このときクラウドが開く（ADR-054）。待たずに返却完了を出した利用1回（BLE でつながらなかった など）も同じ
     private func watchResultDeadline(_ u: Use) {
         guard let d = u.resultDeadline, deadlineWatchUseId != u.id else { return }
         deadlineWatchUseId = u.id
@@ -522,9 +519,9 @@ final class AppSession: ObservableObject {
         Task { [weak self] in
             let wait = max(0, d.timeIntervalSinceNow) + 1
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
-            guard let self, self.stage == .returnProgress,
-                  let cur = self.store.use, cur.id == id, cur.isWaitingResult else { return }
-            self.showSettlementNow(id)
+            guard let self, let cur = self.store.use, cur.id == id, cur.isWaitingResult else { return }
+            try? await self.backend.checkReturn(useId: id)   // 失敗しても見回りが当てる。結果と申告は見張りで届く
+            if self.stage == .returnProgress { self.showSettlementNow(id) }
         }
     }
 

@@ -63,6 +63,7 @@ exports.relayResults = callable(RIDER, rider.relayResults);
 exports.reportDeviceUnreachable = callable(RIDER, rider.reportDeviceUnreachable);
 exports.confirmRental = callable(RIDER, rider.confirmRental);
 exports.startReturn = callable(RIDER, rider.startReturn);
+exports.checkReturn = callable(RIDER, rider.checkReturn);
 exports.startReportAnswer = callable(RIDER, rider.startReportAnswer);
 exports.answerReport = callable(RIDER, rider.answerReport);
 

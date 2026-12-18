@@ -426,6 +426,13 @@ final class DemoBackend: RiderBackend {
         return ReturnAccepted(returnAcceptedAt: now, resultDeadline: u.resultDeadline!, settlement: u.settlement, returncmd: cmd)
     }
 
+    func checkReturn(useId: String) async throws {
+        try await latency()
+        settle()
+        guard uses[useId] != nil else { throw notFound("use_not_found") }
+        publish()
+    }
+
     // MARK: IF-A10・A11
 
     func startReportAnswer(useId: String) async throws -> Date? {
@@ -451,9 +458,13 @@ final class DemoBackend: RiderBackend {
         if let d = u.reportDeadline, d < Date() { throw failed("deadline_passed") }
         u.report = "answered"
         uses[useId] = u
-        // 申告は中度判定のときだけ。車両は返却した時点で点検候補（資料24 6.5、ADR-049）
-        // 「なかった」・答えない → 点検候補のまま。「あった」→ 答えたときの状態で分ける（資料14 3.3 X15）
-        if felt, var o = ops[u.vehicleId], o.candidate {
+        // 申告は中度判定のとき（車両は返却した時点で点検候補。資料24 6.5、ADR-049）と、結果が2回続けて届かなかったとき（ADR-054）
+        // 「なかった」・答えない → 点検候補・印のまま。「あった」→ 答えたときの状態で分ける（資料14 3.3 X15）
+        let applies: Bool = {
+            guard let o = ops[u.vehicleId] else { return false }
+            return u.reportReason == "not_received" ? o.notReceived : o.candidate
+        }()
+        if felt, applies, var o = ops[u.vehicleId] {
             let requestOpen = requests.values.contains { $0.vehicleId == u.vehicleId && $0.status == "open" }
             switch o.status {
             case .available where !requestOpen:
@@ -545,6 +556,12 @@ final class DemoBackend: RiderBackend {
             if u.isWaitingResult, let d = u.resultDeadline, d <= now {
                 x.result = "not_received"
                 if var o = ops[u.vehicleId], o.status == .inUse {
+                    if o.notReceived {
+                        // 前の利用でも届かなかった（印が残っている）→ 申告を出す（ADR-054）
+                        x.report = "open"
+                        x.reportReason = "not_received"
+                        x.reportDeadline = now.addingTimeInterval(reportWait)
+                    }
                     o.status = .available
                     o.notReceived = true
                     ops[u.vehicleId] = o
@@ -588,6 +605,7 @@ final class DemoBackend: RiderBackend {
                 o.status = .available
                 o.candidate = true
                 u.report = "open"
+                u.reportReason = "moderate"
                 u.reportDeadline = Date().addingTimeInterval(reportWait)
             } else if o.status == .inUse {
                 o.status = .available

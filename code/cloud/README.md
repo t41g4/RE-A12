@@ -47,6 +47,7 @@ npm run test:emulator    # ルールのテスト（firebase-tools と Java が�
 | `reportDeviceUnreachable` | rider | `{ scene, requestId \| useId }` | 5.5 |
 | `confirmRental` | rider | `{ requestId, answer?: "ok"\|"puncture"\|"none", nonce? }` | 5.6 |
 | `startReturn` | rider | `{ useId, method: "normal"\|"form", stationId, reason?, nonce? }` | 5.7 |
+| `checkReturn` | rider | `{ useId }` | 5.7a（ADR-054） |
 | `startReportAnswer` | rider | `{ useId }` | 5.8 |
 | `answerReport` | rider | `{ useId, answer: "felt"\|"not_felt" }` | 5.9 |
 | `startInspection` | staff・admin | `{ vehicleId }` | 5.10 |
