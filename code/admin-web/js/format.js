@@ -312,3 +312,14 @@ export function lastInspectionText(v) {
   if (!r) return "—";
   return `${fmtTime(r.at)} ${r.result ? label("inspection", r.result) : "デバイスの整備"}`;
 }
+
+/**
+ * ステーションの表示（SW-02・SW-04・SW-05・履歴。ADR-056、T62）
+ * stations は { 番号: { name, dummy } }。名前がわからなければ番号だけ、番号もなければ「—」
+ */
+export function stationText(id, stations) {
+  if (!id) return "—";
+  const s = stations?.[id];
+  if (!s) return id;
+  return `${id} ${s.name ?? ""}${s.dummy ? "（表示用）" : ""}`.trim();
+}

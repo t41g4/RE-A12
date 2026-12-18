@@ -74,10 +74,11 @@ export function checkLogin({ email, password }) {
   return e;
 }
 
-export function checkInspection({ mode, result, mountChecked, memo }) {
+export function checkInspection({ mode, result, mountChecked, stationId, memo }) {
   const e = {};
   if (!INSPECTION_RESULTS.includes(result)) e.result = "点検結果を選んでください";
   if (mode === "resolve" && mountChecked !== true) e.mountChecked = "解除の前に、センサーの取り付けを確かめてください";
+  if (mode === "resolve" && !stationId) e.stationId = "戻したステーションを選んでください"; // ADR-056
   if (normalizeMemo(memo).length > MEMO_MAX) e.memo = `メモは${MEMO_MAX}文字までにしてください`;
   return e;
 }
@@ -93,6 +94,36 @@ export function checkDeviceService({ serviceType, newDeviceId, currentDeviceId, 
   }
   if (normalizeMemo(memo).length > MEMO_MAX) e.memo = `メモは${MEMO_MAX}文字までにしてください`;
   return e;
+}
+
+// ---------------------------------------------------------------------------
+// ステーション（ADR-056、T62）
+// ---------------------------------------------------------------------------
+
+/** stations の行の配列 → { 番号: 行 } */
+export function stationMap(rows) {
+  return Object.fromEntries((rows || []).map((s) => [s.id, s]));
+}
+
+/** 解除で選べるステーション：表示用（dummy）でないものを番号の順に */
+export function returnStations(rows) {
+  return (rows || []).filter((s) => !s.dummy).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+}
+
+/** 解除の画面で最初に選んでおくステーション：今のステーションが選べるならそれ、選べなければ空（選んでもらう） */
+export function defaultReturnStation(v, choices) {
+  const cur = v?.stationId ?? null;
+  return cur && (choices || []).some((s) => s.id === cur) ? cur : "";
+}
+
+/**
+ * 車両一覧の絞り込みに出すステーション：stations の全部（表示用も）に、車両にだけ出てくる番号を足して番号の順に
+ * （ステーションの文書が消えていても、その車両を絞り込めるように）
+ */
+export function filterStations(rows, vehicles) {
+  const map = stationMap(rows);
+  for (const v of vehicles || []) if (v.stationId && !map[v.stationId]) map[v.stationId] = { id: v.stationId };
+  return Object.values(map).sort((a, b) => String(a.id).localeCompare(String(b.id)));
 }
 
 // ---------------------------------------------------------------------------
@@ -119,11 +150,12 @@ export function isUndetectable(v) {
   return has(v, "mountFault") || has(v, "deviceFault");
 }
 
-/** 車両一覧の絞り込み。statuses・marks は空なら条件なし。text は番号の一部 */
-export function filterVehicles(list, { statuses = [], marks = [], text = "" } = {}) {
+/** 車両一覧の絞り込み。statuses・marks は空なら条件なし。text は番号の一部。station は今のステーションの番号（空なら条件なし） */
+export function filterVehicles(list, { statuses = [], marks = [], text = "", station = "" } = {}) {
   const q = String(text).trim().toLowerCase();
   return list.filter((v) => {
     if (statuses.length && !statuses.includes(v.status)) return false;
+    if (station && v.stationId !== station) return false;
     if (marks.length) {
       const codes = Array.isArray(v.markList) ? v.markList : [];
       const hit = marks.some((m) => (m === "undetectable" ? isUndetectable(v) : codes.includes(m)));

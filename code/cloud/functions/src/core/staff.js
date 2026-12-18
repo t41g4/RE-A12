@@ -4,7 +4,7 @@
 const { STATUS, FALSE_ALARM_RESULTS, staffActor } = require("./codes");
 const { transition, changeMarks } = require("./transition");
 const { setWorking, closeTickets } = require("./tickets");
-const { precondition } = require("../errors");
+const { precondition, notFound } = require("../errors");
 
 function inspectionDoc(w, who, f) {
   return {
@@ -17,6 +17,7 @@ function inspectionDoc(w, who, f) {
     serviceType: f.serviceType ?? null,
     oldDeviceId: f.oldDeviceId ?? null,
     newDeviceId: f.newDeviceId ?? null,
+    stationId: f.stationId ?? null, // 解除で戻したステーション（resolve のときだけ。ADR-056）
     memo: f.memo ?? "",
     by: { uid: who.uid, name: who.name },
     at: w.now,
@@ -36,12 +37,18 @@ function decideStartInspection(w, who) {
 }
 
 // --- 5.11 resolveInspection -------------------------------------------------
-function decideResolve(w, who, input) {
+/**
+ * @param {object|null} station 戻したステーション（読んだもの。ないときは null）
+ */
+function decideResolve(w, who, input, station) {
   const o = w.b.ops;
   if (![STATUS.MAINT, STATUS.INSPECTING].includes(o.status)) precondition("not_allowed_state");
-  const ins = inspectionDoc(w, who, { kind: "resolve", result: input.result, mountChecked: true, memo: input.memo });
+  // 戻したステーションは、あって表示用でないこと（資料29 5.11 の2a、ADR-056）
+  if (!station || station.dummy) notFound("station_not_found");
+  const ins = inspectionDoc(w, who, { kind: "resolve", result: input.result, mountChecked: true, stationId: input.stationId, memo: input.memo });
   ins.ticketIds = closeTickets(w, ["maintenance", "candidate"], "resolved", who, ins.id);
   w.plan.put("inspections", ins);
+  o.stationId = input.stationId; // transition が vehicles にも写す
   transition(w, {
     from: [STATUS.MAINT, STATUS.INSPECTING], to: STATUS.AVAILABLE, trigger: "resolved", actor: staffActor(who),
     removeMarks: ["candidate", "notReceived"],

@@ -3,7 +3,8 @@
 HELLO CYCLING のアプリにあるステーションの写真は使えない（他社の写真・ロゴ。資料38 1章 No.1）ため、
 自分たちで描いた絵を使う。メンバーが撮った写真があれば、同じ名前（station-<ステーションの番号>.jpg）で差し替える。
 
-使い方: python3 code/demo-app/tools/make_station_photos.py <出力フォルダ>
+使い方: python3 code/demo-app/tools/make_station_photos.py <出力フォルダ> [ステーションの番号 ...]
+（番号を並べると、その分だけ作る。例: ... DemoApp/StationPhotos ST-04 ST-05）
 必要: pip install cairocffi pillow
 """
 import math
@@ -166,6 +167,100 @@ def sign(ctx, x, base, text):
         ctx.show_text(line)
 
 
+def shopfront(ctx, x, w, base, wall, awning, rnd):
+    """商店街の店1軒（壁・2階の窓・日よけの縞・ガラス戸）"""
+    ctx.set_source_rgb(*rgb(wall))
+    ctx.rectangle(x, base - 300, w, 300)
+    ctx.fill()
+    ctx.set_source_rgba(1, 1, 1, 0.6)
+    for wx in range(int(x + 22), int(x + w - 40), 56):
+        ctx.rectangle(wx, base - 270, 34, 44)
+        ctx.fill()
+    # 日よけ（縞）
+    top, depth = base - 190, 46
+    n = 6
+    for i in range(n):
+        ctx.set_source_rgb(*rgb(awning if i % 2 == 0 else "#f7f4ee"))
+        x0, x1 = x + w * i / n, x + w * (i + 1) / n
+        ctx.move_to(x0, top)
+        ctx.line_to(x1, top)
+        ctx.line_to(x1 + 6, top + depth)
+        ctx.line_to(x0 + 6, top + depth)
+        ctx.close_path()
+        ctx.fill()
+    # ガラス戸と品物の箱
+    ctx.set_source_rgb(*rgb("#bfd6e3"))
+    ctx.rectangle(x + 16, top + depth + 10, w - 32, base - top - depth - 10)
+    ctx.fill()
+    for _ in range(4):
+        ctx.set_source_rgb(rnd.uniform(0.5, 0.95), rnd.uniform(0.45, 0.85), rnd.uniform(0.35, 0.7))
+        bx = x + 24 + rnd.uniform(0, w - 90)
+        ctx.rectangle(bx, base - 46, 40, 46)
+        ctx.fill()
+
+
+def arcade_gate(ctx, cx, base, text):
+    """商店街の入口のアーチ（看板の文字は架空）"""
+    ctx.set_source_rgb(*rgb("#7d8590"))
+    ctx.rectangle(cx - 311, base - 230, 22, 230)
+    ctx.rectangle(cx + 289, base - 230, 22, 230)
+    ctx.fill()
+    ctx.set_line_width(22)
+    ctx.arc(cx, base - 230, 300, math.pi, 2 * math.pi)
+    ctx.stroke()
+    ctx.set_source_rgb(*rgb("#2f6f9f"))
+    ctx.rectangle(cx - 170, base - 560, 340, 64)
+    ctx.fill()
+    ctx.set_source_rgb(1, 1, 1)
+    ctx.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    ctx.set_font_size(40)
+    xb, yb, tw, th, xa, ya = ctx.text_extents(text)
+    ctx.move_to(cx - tw / 2 - xb, base - 528 - th / 2 - yb)
+    ctx.show_text(text)
+
+
+def campus(ctx, horizon):
+    """大学の門と校舎（れんがの壁・時計の塔・門柱）"""
+    ctx.set_source_rgb(*rgb("#b5654a"))
+    ctx.rectangle(120, horizon - 300, 960, 300)
+    ctx.fill()
+    ctx.set_source_rgb(*rgb("#a35a41"))
+    ctx.rectangle(500, horizon - 470, 200, 470)
+    ctx.fill()
+    ctx.set_source_rgb(*rgb("#8e4c37"))
+    ctx.move_to(480, horizon - 470)
+    ctx.line_to(600, horizon - 560)
+    ctx.line_to(720, horizon - 470)
+    ctx.close_path()
+    ctx.fill()
+    # 時計
+    ctx.set_source_rgb(*rgb("#f6f2e9"))
+    ctx.arc(600, horizon - 390, 48, 0, 2 * math.pi)
+    ctx.fill()
+    ctx.set_source_rgb(*rgb("#3b3b3b"))
+    ctx.set_line_width(6)
+    ctx.move_to(600, horizon - 390)
+    ctx.line_to(600, horizon - 424)
+    ctx.move_to(600, horizon - 390)
+    ctx.line_to(624, horizon - 378)
+    ctx.stroke()
+    # 窓
+    ctx.set_source_rgba(1, 1, 1, 0.55)
+    for wx in list(range(150, 480, 60)) + list(range(740, 1060, 60)):
+        for wy in (horizon - 260, horizon - 160):
+            ctx.rectangle(wx, wy, 30, 52)
+            ctx.fill()
+    # 門柱と低い塀
+    ctx.set_source_rgb(*rgb("#d9d4ca"))
+    ctx.rectangle(0, horizon - 40, 330, 40)
+    ctx.rectangle(870, horizon - 40, 330, 40)
+    ctx.fill()
+    ctx.set_source_rgb(*rgb("#c9c3b7"))
+    ctx.rectangle(300, horizon - 150, 50, 150)
+    ctx.rectangle(850, horizon - 150, 50, 150)
+    ctx.fill()
+
+
 def draw(kind, seed):
     rnd = random.Random(seed)
     surf = cairo.ImageSurface(cairo.FORMAT_RGB24, W, H)
@@ -193,6 +288,23 @@ def draw(kind, seed):
         ctx.fill()
         ground(ctx, horizon + 40, "#c2b49c")
         frame = "#f1f1f1"
+    elif kind == "shops":
+        sky(ctx, "#a6cdea", "#eaf3fa")
+        cloud(ctx, 760, 100, 1.0)
+        for i, (wall, awn) in enumerate([("#e9d8c4", "#d2553f"), ("#dfe3e8", "#2f7d5b"), ("#efe1cf", "#e0a12e"), ("#e2dcd2", "#3a6ea5")]):
+            shopfront(ctx, i * 300, 300, horizon, wall, awn, rnd)
+        arcade_gate(ctx, 600, horizon, "DEMO SHOPS")
+        ground(ctx, horizon, "#c4bcb0")
+        frame = "#eceff1"
+    elif kind == "campus":
+        sky(ctx, "#93c7ee", "#e8f3fb")
+        cloud(ctx, 220, 130, 1.0)
+        cloud(ctx, 930, 90, 0.8)
+        tree(ctx, 70, horizon + 10, 330, "#5f9a52", rnd)
+        tree(ctx, 1140, horizon + 10, 350, "#6fae5d", rnd)
+        campus(ctx, horizon)
+        ground(ctx, horizon, "#bfb8ab")
+        frame = "#e7e9ec"
     else:
         sky(ctx, "#b5d6ee", "#f0f5f9")
         cloud(ctx, 900, 120, 1.1)
@@ -219,7 +331,10 @@ def draw(kind, seed):
 def main(out):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    for sid, kind, seed in [("ST-01", "station", 1), ("ST-02", "park", 2), ("ST-03", "library", 3)]:
+    stations = [("ST-01", "station", 1), ("ST-02", "park", 2), ("ST-03", "library", 3),
+                ("ST-04", "shops", 4), ("ST-05", "campus", 5)]  # ST-04・05 は T62 で足した（ADR-056）
+    only = set(sys.argv[2:])  # 番号を並べると、その分だけ作る（例: ST-04 ST-05）
+    for sid, kind, seed in [x for x in stations if not only or x[0] in only]:
         surf = draw(kind, seed)
         png = out / f"_tmp_{sid}.png"
         surf.write_to_png(str(png))

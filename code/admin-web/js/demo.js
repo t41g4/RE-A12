@@ -4,6 +4,7 @@
 // - 画面は HTML ごとに分かれているので、データはブラウザの localStorage に置き、
 //   ほかのタブの変更も storage イベントで届く（2つのタブで「同時に操作したとき」を試せる。資料30 7章）
 // - 関数（IF-W02〜W05）は、資料29 5.10〜5.13 の処理をこのファイルの中でまねる。本物は T42 で作る
+// - ステーションは code/cloud/seed/mvp.example.json と同じ（ADR-056、T62）
 // - ブラウザのコンソールから demo.receiveResult("V-9006", "A") などで「結果が届いた」をまねられる（W-M3 の確かめ用）。"M" で中度判定（T61）
 
 const STORE_KEY = "re-a12-admin-web-demo-v1";
@@ -82,8 +83,18 @@ function event(vehicleId, at, from, to, trigger, o = {}) {
   };
 }
 
+/** ステーション（code/cloud/seed/mvp.example.json と同じ。ST-03 は表示用） */
+export const DEMO_STATIONS = {
+  "ST-01": { name: "デモ駅前", lat: 35.0, lng: 135.0, dummy: false },
+  "ST-02": { name: "デモ公園", lat: 35.003, lng: 135.004, dummy: false },
+  "ST-03": { name: "デモ図書館", lat: 34.997, lng: 135.005, dummy: true },
+  "ST-04": { name: "デモ商店街", lat: 34.998, lng: 134.996, dummy: false },
+  "ST-05": { name: "デモ大学前", lat: 35.005, lng: 134.998, dummy: false },
+};
+const stationsCopy = () => JSON.parse(JSON.stringify(DEMO_STATIONS));
+
 export function seed(now = Date.now()) {
-  const db = { vehicleOps: {}, devices: {}, results: {}, tickets: {}, answers: {}, events: {}, inspections: {} };
+  const db = { stations: stationsCopy(), vehicleOps: {}, devices: {}, results: {}, tickets: {}, answers: {}, events: {}, inspections: {} };
   const add = (col, id, doc) => { db[col][id] = doc; return id; };
   const dev = { kind: "device", uid: null, name: null };
   const rider = { kind: "rider", uid: null, name: null };
@@ -134,25 +145,25 @@ export function seed(now = Date.now()) {
   add("events", "eDemo07", event("V-9004", now - 5 * HOUR, "available", "maintenance_required", "precheck_puncture", { actor: rider, refs: { ticketId: t5 } }));
   add("events", "eDemo08", event("V-9004", now - 4 * HOUR, "maintenance_required", "inspecting", "inspection_started", { actor: staffB, refs: { ticketId: t5 } }));
   db.vehicleOps["V-9004"] = ops("V-9004", "inspecting", {
-    statusSince: now - 4 * HOUR, deviceId: "DEV-9004", path: "wifi",
+    statusSince: now - 4 * HOUR, deviceId: "DEV-9004", path: "wifi", stationId: "ST-02", // 拠点で修理中。解除で戻した先を選ぶ（ADR-056）
     maintReason: { kind: "precheck_puncture", resultId: null, answer: null, at: now - 5 * HOUR },
   });
 
   // V-9005：予約中、V-9006：利用中（操作のボタンを出さない）
-  db.vehicleOps["V-9005"] = ops("V-9005", "reserved", { deviceId: "DEV-9005", path: "ble", statusSince: now - 4 * MIN, cur: { reservationId: "rDemo9005" } });
-  db.vehicleOps["V-9006"] = ops("V-9006", "in_use", { deviceId: "DEV-9006", path: "wifi", statusSince: now - 25 * MIN, cur: { useId: "useDemo9006" } });
+  db.vehicleOps["V-9005"] = ops("V-9005", "reserved", { deviceId: "DEV-9005", path: "ble", stationId: "ST-04", statusSince: now - 4 * MIN, cur: { reservationId: "rDemo9005" } });
+  db.vehicleOps["V-9006"] = ops("V-9006", "in_use", { deviceId: "DEV-9006", path: "wifi", stationId: "ST-02", statusSince: now - 25 * MIN, cur: { useId: "useDemo9006" } });
 
   // V-9007：前回の結果が届いていない
   add("events", "eDemo09", event("V-9007", now - 6 * HOUR, "in_use", "available", "result_wait_expired", { added: ["not_received"], refs: { useId: "useDemo9007" } }));
   db.vehicleOps["V-9007"] = ops("V-9007", "available", {
-    deviceId: "DEV-9007", path: "ble", marks: { notReceived: { since: now - 6 * HOUR, useId: "useDemo9007" } }, lastContactAt: now - 6 * HOUR,
+    deviceId: "DEV-9007", path: "ble", stationId: "ST-03", marks: { notReceived: { since: now - 6 * HOUR, useId: "useDemo9007" } }, lastContactAt: now - 6 * HOUR,
   });
 
   // V-9008：貸出できる（前に「異常なし」で解除した）
-  const i1 = add("inspections", "iDemo01", { vehicleId: "V-9008", kind: "resolve", result: "no_issue", falseAlarm: true, mountChecked: true, serviceType: null, oldDeviceId: null, newDeviceId: null, memo: "空気圧・タイヤとも問題なし", by: { uid: "demo-staff2", name: "整備B（デモ）" }, at: now - 3 * DAY, ticketIds: [] });
+  const i1 = add("inspections", "iDemo01", { vehicleId: "V-9008", kind: "resolve", result: "no_issue", falseAlarm: true, mountChecked: true, serviceType: null, oldDeviceId: null, newDeviceId: null, stationId: "ST-05", memo: "空気圧・タイヤとも問題なし", by: { uid: "demo-staff2", name: "整備B（デモ）" }, at: now - 3 * DAY, ticketIds: [] });
   add("events", "eDemo10", event("V-9008", now - 3 * DAY, "maintenance_required", "available", "resolved", { actor: staffB, refs: { inspectionId: i1 } }));
   db.vehicleOps["V-9008"] = ops("V-9008", "available", {
-    deviceId: "DEV-9008", path: "wifi", lastResolvedAt: now - 3 * DAY,
+    deviceId: "DEV-9008", path: "wifi", stationId: "ST-05", lastResolvedAt: now - 3 * DAY,
     lastInspection: { inspectionId: i1, result: "no_issue", at: now - 3 * DAY, byName: "整備B（デモ）" },
     lastResult: { resultId: "DEV-9008-000012", j: "N", at: now - 2 * HOUR, tdev: 1.1, trng: 2.0, timing: "on_time" },
   });
@@ -177,7 +188,11 @@ let memoryDb = null;
 function load() {
   try {
     const s = localStorage.getItem(STORE_KEY);
-    if (s) return JSON.parse(s);
+    if (s) {
+      const db = JSON.parse(s);
+      if (!db.stations) db.stations = stationsCopy(); // T62 より前に保存したデモデータにはステーションがない
+      return db;
+    }
   } catch { /* 読めないときは作り直す */ }
   if (!memoryDb) memoryDb = seed();
   save(memoryDb);
@@ -226,6 +241,7 @@ export class DemoCallError extends Error {
 const fail = (code, reason, field) => { throw new DemoCallError(code, reason, field); };
 
 const VEHICLE_RE = /^V-\d{4}$/;
+const STATION_RE = /^ST-\d{2}$/; // 【仮】資料29 4.2
 const DEVICE_RE = /^[A-Za-z0-9-]{1,16}$/;
 const RESULTS = ["puncture", "low_pressure", "tire_damage", "wheel_damage", "mount_loose", "sensor_fault", "other", "no_issue", "false_alarm"];
 const MARK_CODE = { candidate: "candidate", mountFault: "mount_fault", deviceFault: "device_fault", notReceived: "not_received" };
@@ -295,15 +311,19 @@ export const demoFunctions = {
     const v = vehicleOf(db, input);
     if (!RESULTS.includes(input.result)) fail("invalid-argument", "bad_input", "result");
     if (input.mountChecked !== true) fail("failed-precondition", "mount_not_checked");
+    if (typeof input.stationId !== "string" || !STATION_RE.test(input.stationId)) fail("invalid-argument", "bad_input", "stationId");
     const memo = memoOf(input);
     if (!["maintenance_required", "inspecting"].includes(v.status)) fail("failed-precondition", "not_allowed_state");
+    // 戻したステーションは、あって表示用でないこと（資料29 5.11 の2a、ADR-056）
+    const st = (db.stations || {})[input.stationId];
+    if (!st || st.dummy) fail("not-found", "station_not_found");
     const iid = newId("i");
     const falseAlarm = ["no_issue", "false_alarm"].includes(input.result);
-    db.inspections[iid] = { vehicleId: input.vehicleId, kind: "resolve", result: input.result, falseAlarm, mountChecked: true, serviceType: null, oldDeviceId: null, newDeviceId: null, memo, by: { uid: actor.uid, name: actor.name }, at: now, ticketIds: [] };
+    db.inspections[iid] = { vehicleId: input.vehicleId, kind: "resolve", result: input.result, falseAlarm, mountChecked: true, serviceType: null, oldDeviceId: null, newDeviceId: null, stationId: input.stationId, memo, by: { uid: actor.uid, name: actor.name }, at: now, ticketIds: [] };
     const ticketIds = closeTickets(db, input.vehicleId, ["maintenance", "candidate"], "resolved", actor, now, iid);
     db.inspections[iid].ticketIds = ticketIds;
     transition(db, input.vehicleId, "available", "resolved", actor, { removeMarks: ["candidate", "notReceived"], refs: { inspectionId: iid, ticketId: ticketIds[0] ?? null }, now });
-    Object.assign(v, { pendingAbnormal: null, maintReason: null, lastResolvedAt: now, lastInspection: { inspectionId: iid, result: input.result, at: now, byName: actor.name } });
+    Object.assign(v, { stationId: input.stationId, pendingAbnormal: null, maintReason: null, lastResolvedAt: now, lastInspection: { inspectionId: iid, result: input.result, at: now, byName: actor.name } });
     return { status: "available" };
   },
 
@@ -314,7 +334,7 @@ export const demoFunctions = {
     const memo = memoOf(input);
     if (!(v.status === "available" && v.marks.candidate)) fail("failed-precondition", "not_allowed_state");
     const iid = newId("i");
-    db.inspections[iid] = { vehicleId: input.vehicleId, kind: "candidate", result: input.result, falseAlarm: ["no_issue", "false_alarm"].includes(input.result), mountChecked: null, serviceType: null, oldDeviceId: null, newDeviceId: null, memo, by: { uid: actor.uid, name: actor.name }, at: now, ticketIds: [] };
+    db.inspections[iid] = { vehicleId: input.vehicleId, kind: "candidate", result: input.result, falseAlarm: ["no_issue", "false_alarm"].includes(input.result), mountChecked: null, serviceType: null, oldDeviceId: null, newDeviceId: null, stationId: null, memo, by: { uid: actor.uid, name: actor.name }, at: now, ticketIds: [] };
     const ticketIds = closeTickets(db, input.vehicleId, ["candidate"], "candidate_inspected", actor, now, iid);
     db.inspections[iid].ticketIds = ticketIds;
     transition(db, input.vehicleId, "available", "candidate_inspected", actor, { removeMarks: ["candidate"], refs: { inspectionId: iid, ticketId: ticketIds[0] ?? null }, now });
@@ -344,7 +364,7 @@ export const demoFunctions = {
       v.path = nd.path;
     }
     const iid = newId("i");
-    db.inspections[iid] = { vehicleId: input.vehicleId, kind: "device_service", result: null, falseAlarm: false, mountChecked: null, serviceType: input.serviceType, oldDeviceId: oldId, newDeviceId: newIdValue, memo, by: { uid: actor.uid, name: actor.name }, at: now, ticketIds: [] };
+    db.inspections[iid] = { vehicleId: input.vehicleId, kind: "device_service", result: null, falseAlarm: false, mountChecked: null, serviceType: input.serviceType, oldDeviceId: oldId, newDeviceId: newIdValue, stationId: null, memo, by: { uid: actor.uid, name: actor.name }, at: now, ticketIds: [] };
     const ticketIds = closeTickets(db, input.vehicleId, ["mount", "device"], "device_serviced", actor, now, iid);
     db.inspections[iid].ticketIds = ticketIds;
     transition(db, input.vehicleId, v.status, "device_serviced", actor, { removeMarks: ["mountFault", "deviceFault"], refs: { inspectionId: iid, ticketId: ticketIds[0] ?? null }, now });

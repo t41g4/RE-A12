@@ -1,8 +1,8 @@
 // SW-04 車両の詳細（資料26 4.4、資料30 5.4）
 import { startPage, setHtml, $, param, toast } from "../app.js";
-import { watchVehicle, watchVehicleTickets, watchDevice, watchHistory, HISTORY_PAGE } from "../data.js";
-import { html, label, fmtTime, fmtDeg, fmtBattery, maintReasonText } from "../format.js";
-import { actionsFor, canOperate, sortTickets } from "../rules.js";
+import { watchVehicle, watchVehicleTickets, watchDevice, watchHistory, watchStations, HISTORY_PAGE } from "../data.js";
+import { html, label, fmtTime, fmtDeg, fmtBattery, maintReasonText, stationText } from "../format.js";
+import { actionsFor, canOperate, sortTickets, stationMap } from "../rules.js";
 import { runCall } from "../call.js";
 import { statusPill, markPills, judgePill, ticketLine, notFound } from "../view.js";
 
@@ -22,6 +22,7 @@ startPage({
     let dev = null;
     let hist = null;
     let limit = HISTORY_PAGE;
+    let stations = {}; // { 番号: 行 }（ADR-056、T62）
     let unDev = null, unHist = null, devId;
 
     setHtml(main, html`
@@ -72,6 +73,7 @@ startPage({
           <h1>${v.id}</h1>${statusPill(v.status)} ${markPills(v, { empty: "" })}
           ${v.dummy ? html`<span class="muted">（表示用のダミー車両）</span>` : ""}
         </div>
+        <p class="muted">ステーション：<b>${stationText(v.stationId, stations)}</b>${v.status === "inspecting" ? "（点検中は、拠点へ運ぶ前のステーションのまま出る）" : ""}</p>
         ${reason ? html`<p class="reason"><b>要メンテの理由：</b>${reason}</p>` : ""}
         ${v.pendingAbnormal ? html`<p class="banner info">${v.pendingAbnormal.cause === "report" ? "返却時の申告で「異常を感じた」と答えがありました" : "遅れて届いた異常判定があります"}（貸出前に確かめる。${fmtTime(v.pendingAbnormal.since)}）</p>` : ""}
         ${["reserved", "in_use"].includes(v.status) ? html`<p class="note">${label("status", v.status)}の車両は、利用者がいるため点検の操作はできません。返却を待ってください。</p>` : ""}
@@ -115,7 +117,7 @@ startPage({
 
       const start = $("#start");
       if (start) start.addEventListener("click", () => {
-        $("#dlg-text").textContent = `${v.id} を点検中にします。予約・貸出は受け付けなくなります。`;
+        $("#dlg-text").textContent = `${v.id} を点検中にします（拠点へ運ぶとき）。予約・貸出は受け付けなくなります。`;
         $("#dlg-err").textContent = "";
         dlg.showModal();
       });
@@ -155,7 +157,7 @@ startPage({
       } else {
         const res = d.kind === "device_service"
           ? html`${label("serviceType", d.serviceType)}${d.serviceType === "replace" ? html`（${d.oldDeviceId ?? "—"} → ${d.newDeviceId ?? "—"}）` : ""}`
-          : html`点検結果「${label("inspection", d.result)}」${d.falseAlarm ? html` <span class="pill t-medium">誤検知として記録</span>` : ""}`;
+          : html`点検結果「${label("inspection", d.result)}」${d.falseAlarm ? html` <span class="pill t-medium">誤検知として記録</span>` : ""}${d.stationId ? html`<br><span class="muted">戻したステーション：${stationText(d.stationId, stations)}</span>` : ""}`;
         what = html`<b>${label("inspectionKind", d.kind)}</b>：${res}
           <br><span class="muted">登録した人：${d.by?.name ?? "名前なし"}</span>
           ${d.memo ? html`<div class="memo">${d.memo}</div>` : ""}`;
@@ -179,6 +181,7 @@ startPage({
 
     track(watchVehicle(be, id, (doc) => { stale.ok(); v = doc; subscribeDevice(); draw(); }, (e) => stale.fail(e)));
     track(watchVehicleTickets(be, id, (rows) => { tickets = rows; draw(); }, (e) => stale.fail(e)));
+    track(watchStations(be, (rows) => { stations = stationMap(rows); draw(); }, (e) => stale.fail(e)));
     subscribeHistory();
     track(() => { if (unHist) unHist(); if (unDev) unDev(); });
     ctx.onUserChange = () => { subscribeDevice(); draw(); };

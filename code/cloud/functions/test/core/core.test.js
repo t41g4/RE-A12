@@ -186,6 +186,8 @@ test("入力の形（資料29 4.2）", () => {
   assert.throws(() => validate.relayResults({ scene: "rental", useId: "u1", results: [{ r: "x", s: "0".repeat(64) }], nonce: "0".repeat(32) }), { field: "requestId" });
   assert.throws(() => validate.resolveInspection({ vehicleId: "V-0001", result: "puncture", mountChecked: "yes" }), { reason: "mount_not_checked" });
   assert.throws(() => validate.resolveInspection({ vehicleId: "V-0001", result: "bad", mountChecked: true }), { field: "result" });
+  assert.throws(() => validate.resolveInspection({ vehicleId: "V-0001", result: "puncture", mountChecked: true }), { reason: "bad_input", field: "stationId" });
+  assert.equal(validate.resolveInspection({ vehicleId: "V-0001", result: "puncture", mountChecked: true, stationId: "ST-02" }).stationId, "ST-02");
   assert.throws(() => validate.recordCandidateInspection({ vehicleId: "V-0001", result: "other", memo: "あ".repeat(501) }), { field: "memo" });
   assert.equal(validate.recordCandidateInspection({ vehicleId: "V-0001", result: "other", memo: " x " }).memo, "x");
   assert.equal(validate.startReturn({ useId: "u1", method: "normal", stationId: "ST-01", location: { lat: 1 } }).location, undefined, "位置は持たない");

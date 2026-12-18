@@ -14,6 +14,11 @@ export function watchOpenTickets(be, cb, onError) {
   return be.watchQuery("tickets", { where: [["state", "in", ["open", "working"]]], limit: OPEN_TICKET_LIMIT }, cb, onError);
 }
 
+/** ステーション（解除で戻したステーションを選ぶ・一覧と詳細に名前を出す。ADR-056）。役割があれば読める（資料25 5章） */
+export function watchStations(be, cb, onError) {
+  return be.watchQuery("stations", {}, cb, onError);
+}
+
 export function watchVehicle(be, vehicleId, cb, onError) {
   return be.watchDoc("vehicleOps", vehicleId, cb, onError);
 }

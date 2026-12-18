@@ -23,7 +23,7 @@ functions/
   test/emulator/        ルールのテスト（E1。Firestore のエミュレータが要る）
   test/vectors/crypto.json  鍵・印の見本の値（デバイス T41 と共有）
 scripts/                役割を付ける・デバイスの登録と失効・初期の書き込み・仮の Wi-Fi 版デバイス（T45b）
-seed/mvp.example.json   ステーション・車両の見本（架空）
+seed/mvp.example.json   ステーション・車両の見本（架空。表示用でないステーションは4か所。ADR-056）
 old-project/            今の（v2.2 の）プロジェクトを止める前に置く、全部拒否のルール
 ```
 
@@ -119,6 +119,33 @@ Firebase コンソールでの操作は、請求先アカウントの権限を�
    python3 -m http.server 8000        # http://localhost:8000/ を開く。止めるときは Ctrl＋C
    ```
    - 帯に「デモデータ」と出たら、`config.js` を読めていない（打ち間違い・保存の場所）。テキストエディットはスマート引用符を切っておく
+
+## 解除で戻したステーションを本物に入れる（T62、ADR-056）
+
+T62 で、解除（`resolveInspection`）が戻したステーション（`stationId`）を受け取るようにし、表示用でないステーションを ST-04 デモ商店街・ST-05 デモ大学前の2か所足した（表示用でないものは ST-01・02・04・05 の4か所）。本物のプロジェクトでは、次の順で入れる。
+
+1. **関数と管理Web を同じときに新しくする**。新しい関数は `stationId` のない解除を断る（`bad_input`）。古い管理Web は `stationId` を送らないので、関数だけ先に新しくすると、そのあいだ解除できない。逆に管理Web だけ先に新しくしても、古い関数は `stationId` を使わない（ステーションが変わらないだけ）
+   ```bash
+   cd code/cloud
+   firebase deploy --only functions --project <ID>    # ルール・インデックスは変えていない
+   ```
+   管理Web は `git pull` して開き直すだけ（ビルドなし）。
+2. **ステーションを足す**。どちらか1つ。
+   - **seed をやり直す**：`seed/mvp.local.json`（デモの場所に合わせた写し。公開しない）の `stations` に、`mvp.example.json` の ST-04・ST-05 を写し、`lat`・`lng` をデモの場所の近く（ST-01 から数百 m 離す）に直してから
+     ```bash
+     node scripts/seed.js --project <ID> --file seed/mvp.local.json
+     ```
+     - ステーションはファイルの中身で上書きされる。**車両のステーション（`stationId`）もファイルの値に戻る**（状態・印はそのまま。`--reset-vehicles` を付けたときだけ最初に戻る）。解除で別のステーションへ動かした車両があれば、seed のあとで位置が戻ることに気をつける
+   - **手で足す**：Firebase のコンソール → Firestore → `stations` → 「ドキュメントを追加」。ID は `ST-04`、項目は `name`（文字列「デモ商店街」）・`lat`・`lng`（数値）・`dummy`（真偽値 `false`）。ST-05 も同じ。車両には触れない
+3. **確かめる**：管理Web で点検中の車両を開き、「点検結果を登録する」の「戻したステーション」に4か所が出ること（ST-03 デモ図書館は出ない）。別のステーションを選んで解除し、車両の詳細の「ステーション」と、デモアプリのマップでその車両の位置が変わること
+
+### エミュレータで確かめる（T62 の完了の条件）
+
+「エミュレータで動かす」の手順で起動と seed をしてから、管理Web を `config.js` でエミュレータにつなぐ（`emulator` の行を生かし、`projectId` を `demo-re-a12` にする。`code/admin-web/README.md`）。
+
+1. 管理Web で `V-0001` を開き「点検中にする」（貸出できる車両からでも点検中にできる）
+2. 「点検結果を登録する」→ 点検結果・取り付けを確かめた・**戻したステーションを ST-04 デモ商店街**にして「登録して解除する」
+3. 車両の詳細の「ステーション」が ST-04 になり、履歴の解除に「戻したステーション：ST-04 デモ商店街」が出る。エミュレータの画面（http://localhost:4000 → Firestore）で `vehicles/V-0001`・`vehicleOps/V-0001` の `stationId` が `ST-04`、`inspections` の新しい文書の `stationId` が `ST-04` になっている
 
 ## 仮の Wi-Fi 版デバイスで通しを確かめる（T45b）
 

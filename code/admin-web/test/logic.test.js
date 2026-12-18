@@ -4,8 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { esc, html, label, UNKNOWN, fmtTime, fmtElapsed, fmtDeg, fmtBattery, undetectableText, maintReasonText, markCodes } from "../js/format.js";
-import { actionsFor, inspectMode, canEnterWeb, checkInspection, checkDeviceService, checkLogin, sortTickets, filterVehicles, MEMO_MAX } from "../js/rules.js";
+import { esc, html, label, UNKNOWN, fmtTime, fmtElapsed, fmtDeg, fmtBattery, undetectableText, maintReasonText, markCodes, stationText } from "../js/format.js";
+import { actionsFor, inspectMode, canEnterWeb, checkInspection, checkDeviceService, checkLogin, sortTickets, filterVehicles, returnStations, defaultReturnStation, filterStations, stationMap, MEMO_MAX } from "../js/rules.js";
 import { describeError, errorCode } from "../js/call.js";
 import { mergeHistory } from "../js/data.js";
 import { seed, runQuery, demoFunctions } from "../js/demo.js";
@@ -92,8 +92,9 @@ test("点検結果の登録のモード", () => {
 });
 
 test("入力チェック：解除は取り付けのチェックが必須（W-M6）、交換のときだけ番号が必須（W-M8）", () => {
-  assert.deepEqual(checkInspection({ mode: "resolve", result: "puncture", mountChecked: true, memo: "" }), {});
-  assert.ok(checkInspection({ mode: "resolve", result: "puncture", mountChecked: false }).mountChecked);
+  assert.deepEqual(checkInspection({ mode: "resolve", result: "puncture", mountChecked: true, stationId: "ST-01", memo: "" }), {});
+  assert.ok(checkInspection({ mode: "resolve", result: "puncture", mountChecked: false, stationId: "ST-01" }).mountChecked);
+  assert.ok(checkInspection({ mode: "resolve", result: "puncture", mountChecked: true, stationId: "" }).stationId, "解除は戻したステーションが必須（ADR-056）");
   assert.deepEqual(checkInspection({ mode: "candidate", result: "no_issue", mountChecked: false }), {});
   assert.ok(checkInspection({ mode: "candidate", result: "" }).result);
   assert.ok(checkInspection({ mode: "candidate", result: "other", memo: "あ".repeat(MEMO_MAX + 1) }).memo);
@@ -126,6 +127,32 @@ test("車両一覧の絞り込み", () => {
   assert.deepEqual(filterVehicles(list, { marks: ["mount_fault", "device_fault"] }).map((v) => v.id), ["V-9002"]);
   assert.deepEqual(filterVehicles(list, { text: "90" }).map((v) => v.id), ["V-9001", "V-9002"]);
   assert.equal(filterVehicles(list, {}).length, 3);
+  const at = list.map((v, i) => ({ ...v, stationId: ["ST-01", "ST-02", "ST-01"][i] }));
+  assert.deepEqual(filterVehicles(at, { station: "ST-01" }).map((v) => v.id), ["V-0001", "V-9002"]);
+  assert.deepEqual(filterVehicles(at, { station: "ST-01", statuses: ["available"] }).map((v) => v.id), ["V-9002"]);
+  assert.equal(filterVehicles(at, { station: "" }).length, 3);
+});
+
+test("ステーション（ADR-056）：解除で選べるのは表示用でないもの、最初は今のステーション", () => {
+  const rows = [
+    { id: "ST-03", name: "図書館", dummy: true },
+    { id: "ST-02", name: "公園", dummy: false },
+    { id: "ST-01", name: "駅前", dummy: false },
+  ];
+  const choices = returnStations(rows);
+  assert.deepEqual(choices.map((s) => s.id), ["ST-01", "ST-02"]);
+  assert.equal(defaultReturnStation({ stationId: "ST-02" }, choices), "ST-02");
+  assert.equal(defaultReturnStation({ stationId: "ST-03" }, choices), "", "今のステーションが表示用なら選んでもらう");
+  assert.equal(defaultReturnStation({ stationId: null }, choices), "");
+  assert.equal(defaultReturnStation({ stationId: "ST-01" }, null), "", "まだ読んでいない");
+  // 絞り込みの欄は表示用も、車両にだけ出てくる番号も出す
+  assert.deepEqual(filterStations(rows, [{ stationId: "ST-09" }, { stationId: "ST-01" }]).map((s) => s.id), ["ST-01", "ST-02", "ST-03", "ST-09"]);
+  const map = stationMap(rows);
+  assert.equal(stationText("ST-01", map), "ST-01 駅前");
+  assert.equal(stationText("ST-03", map), "ST-03 図書館（表示用）");
+  assert.equal(stationText("ST-09", map), "ST-09");
+  assert.equal(stationText(null, map), "—");
+  assert.equal(String(html`<td>${stationText("ST-01", { "ST-01": { name: "<b>x</b>" } })}</td>`), "<td>ST-01 &lt;b&gt;x&lt;/b&gt;</td>");
 });
 
 // ---------------------------------------------------------------- call.js
@@ -138,6 +165,8 @@ test("エラーの言い換え（資料30 4.4）", () => {
   assert.match(fp.message, /車両の状態が変わった/);
   const dev = describeError({ code: "functions/failed-precondition", details: { reason: "device_unknown" } });
   assert.deepEqual([dev.action, dev.field, dev.message], ["field", "newDeviceId", "登録されていない番号です"]);
+  const st = describeError({ code: "functions/not-found", details: { reason: "station_not_found" } });
+  assert.deepEqual([st.action, st.field], ["field", "stationId"], "ステーションの誤りは選ぶ欄のそばに出す（ADR-056）");
   assert.equal(describeError({ code: "functions/deadline-exceeded" }).message, "通信できませんでした。もう一度お試しください");
   assert.equal(describeError(new Error("boom")).action, "retry");
 });
@@ -183,8 +212,8 @@ test("デモ：点検中にする（2回目は何もせず成功、利用中は 
 
 test("デモ：解除で貸出できるに戻り、誤検知が記録される（完了の条件）", () => {
   const db = seed(now);
-  throwsReason(() => call(db, "resolveInspection", { vehicleId: "V-0001", result: "false_alarm", mountChecked: false }), "failed-precondition", "mount_not_checked");
-  call(db, "resolveInspection", { vehicleId: "V-0001", result: "false_alarm", mountChecked: true, memo: "  段差の連続  " });
+  throwsReason(() => call(db, "resolveInspection", { vehicleId: "V-0001", result: "false_alarm", mountChecked: false, stationId: "ST-01" }), "failed-precondition", "mount_not_checked");
+  call(db, "resolveInspection", { vehicleId: "V-0001", result: "false_alarm", mountChecked: true, stationId: "ST-01", memo: "  段差の連続  " });
   const v = db.vehicleOps["V-0001"];
   assert.equal(v.status, "available");
   assert.equal(v.maintReason, null);
@@ -196,7 +225,23 @@ test("デモ：解除で貸出できるに戻り、誤検知が記録される�
   assert.equal(db.tickets.tDemo01.state, "closed");
   assert.equal(db.tickets.tDemo01.closeReason, "resolved");
   // 2回目は状態が合わない（同時に操作したとき。W-M9）
-  throwsReason(() => call(db, "resolveInspection", { vehicleId: "V-0001", result: "no_issue", mountChecked: true }), "failed-precondition", "not_allowed_state");
+  throwsReason(() => call(db, "resolveInspection", { vehicleId: "V-0001", result: "no_issue", mountChecked: true, stationId: "ST-01" }), "failed-precondition", "not_allowed_state");
+});
+
+test("デモ：解除で戻したステーションに変わり、点検結果に残る。表示用・ないものは station_not_found（ADR-056）", () => {
+  const db = seed(now);
+  const v = db.vehicleOps["V-9004"]; // 点検中・ST-02
+  throwsReason(() => call(db, "resolveInspection", { vehicleId: "V-9004", result: "puncture", mountChecked: true }), "invalid-argument", "bad_input");
+  throwsReason(() => call(db, "resolveInspection", { vehicleId: "V-9004", result: "puncture", mountChecked: true, stationId: "ST-03" }), "not-found", "station_not_found");
+  throwsReason(() => call(db, "resolveInspection", { vehicleId: "V-9004", result: "puncture", mountChecked: true, stationId: "ST-99" }), "not-found", "station_not_found");
+  assert.equal(v.status, "inspecting");
+  call(db, "resolveInspection", { vehicleId: "V-9004", result: "puncture", mountChecked: true, stationId: "ST-04" });
+  assert.equal(v.status, "available");
+  assert.equal(v.stationId, "ST-04");
+  const ins = Object.values(db.inspections).find((i) => i.vehicleId === "V-9004");
+  assert.equal(ins.stationId, "ST-04");
+  // 解除で選べるステーションはデモデータで4か所（ST-03 は表示用）
+  assert.deepEqual(returnStations(runQuery(db, "stations")).map((s) => s.id), ["ST-01", "ST-02", "ST-04", "ST-05"]);
 });
 
 test("デモ：解除で点検候補・前回の結果が届いていない の印は外れ、取り付け異常は残る", () => {
@@ -205,7 +250,7 @@ test("デモ：解除で点検候補・前回の結果が届いていない の�
   v.status = "maintenance_required";
   v.marks.notReceived = { since: now };
   v.marks.mountFault = { since: now };
-  call(db, "resolveInspection", { vehicleId: "V-9001", result: "puncture", mountChecked: true });
+  call(db, "resolveInspection", { vehicleId: "V-9001", result: "puncture", mountChecked: true, stationId: "ST-01" });
   assert.deepEqual(Object.keys(v.marks), ["mountFault"]);
   assert.deepEqual(v.markList, ["mount_fault"]);
 });

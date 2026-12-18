@@ -48,6 +48,7 @@ function makeWorld(opt = {}) {
 
   db.seed("stations", "ST-01", { name: "テスト駅前", lat: 35.0, lng: 135.0, dummy: false });
   db.seed("stations", "ST-02", { name: "テスト公園", lat: 35.01, lng: 135.01, dummy: false });
+  db.seed("stations", "ST-03", { name: "テスト図書館（表示用）", lat: 34.99, lng: 135.02, dummy: true });
   const vehicle = (id, o = {}) => {
     const ops = opsDoc(o);
     db.seed("vehicleOps", id, ops);

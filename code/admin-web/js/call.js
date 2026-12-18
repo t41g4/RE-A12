@@ -20,7 +20,10 @@ const REASON_FIELD_TEXT = {
   device_in_use: "ほかの車両に付いているデバイスです",
   same_device: "今付いているデバイスと同じ番号です",
   mount_not_checked: "解除の前に、センサーの取り付けを確かめてください",
+  station_not_found: "このステーションは選べません（ないか、表示用です）。選び直してください", // ADR-056
 };
+/** details.field がないときに、そばに出す項目 */
+const REASON_FIELD = { mount_not_checked: "mountChecked", station_not_found: "stationId" };
 
 /**
  * エラーを、画面に出す文と、そのあとの動きに言い換える（資料30 4.4）
@@ -30,7 +33,7 @@ export function describeError(err) {
   const code = errorCode(err);
   const { reason, field } = errorDetails(err);
   if (reason && REASON_FIELD_TEXT[reason]) {
-    return { message: REASON_FIELD_TEXT[reason], action: "field", field: field || (reason === "mount_not_checked" ? "mountChecked" : "newDeviceId") };
+    return { message: REASON_FIELD_TEXT[reason], action: "field", field: field || REASON_FIELD[reason] || "newDeviceId" };
   }
   switch (code) {
     case "permission-denied":
