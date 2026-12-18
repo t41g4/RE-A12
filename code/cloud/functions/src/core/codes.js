@@ -54,7 +54,7 @@ const CONFIG_DEFAULTS = Object.freeze({
   reportAnswerSec: 90,
   reportExtendSec: 120,
   reservationSec: 600,
-  rentalRequestSec: 300, // 【仮】T38
+  rentalRequestSec: 300, // 【決定】ADR-070（5分）
   wifiPollSec: 3,
   wifiUnreachableSec: 9, // 【仮】T41（K-080）
   unreachableLimit: 2,
