@@ -130,6 +130,13 @@ if __name__ == "__main__":
     for rr in (0.1, 0.2, 0.3, 0.5):
         r = run(replace(base, report_rate=rr))
         print(f"  {rr*100:3.0f}%  TP {r['tp']:>8,.0f}  誤検知0 {man(r['gain_zero_fp']):>10} 回収 {yrs(r['payback_zero_fp']):>8}  分岐 {r['breakeven_fpr']*100:.2f}%")
-    print("\n== LTE-M を足す場合の誤検知0の上限 ==")
-    r = run(replace(base, device_cost=4_800, comm_per_vehicle_year=1_500, fpr=0.0))
-    print(f"  純効果 {man(r['net'])}  回収 {yrs(r['payback'])}")
+    print("\n== 2本目の回線（LTE-M）を足す場合：回線の単価（部品代 +2,000円/台） ==")
+    for c in (0, 300, 600, 1_000, 1_500):
+        cells = []
+        for f in (0.0, 0.01):
+            r = run(replace(base, device_cost=4_800, comm_per_vehicle_year=c, fpr=f))
+            cells.append(f"誤検知{f*100:.0f}%: {man(r['net'])} 回収 {yrs(r['payback'])}")
+        print(f"  {c:5d}円/台/年  " + "  ".join(cells))
+    for f in (0.0, 0.01):
+        r = run(replace(base, fpr=f))
+        print(f"  誤検知{f*100:.0f}% で純効果が0になる回線の単価: {r['net']/base.vehicles:,.0f}円/台/年")
