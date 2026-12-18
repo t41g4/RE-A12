@@ -4,6 +4,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { makeWorld, checkConsistent } = require("../helpers/world");
+const { CONFIG_DEFAULTS } = require("../../src/core/codes");
 
 /** 予約 → 申し込み → 確定 → 返却まで進めて、利用1回の番号を返す */
 async function rideBle(W, who = W.rider) {
@@ -203,7 +204,7 @@ test("E6：返却のあと結果が届かない → 見回りで印 → 予約�
   const W = makeWorld();
   const { fn, call, NONCE } = W;
   const { useId } = await rideBle(W);
-  W.advance(89);
+  W.advance(CONFIG_DEFAULTS.resultWaitSec - 1); // 結果を待つ時間（ADR-053 で 30 秒）の1秒前
   await W.sweep();
   assert.equal(W.ops("V-0001").status, "in_use", "締め切りの前");
   W.advance(1);

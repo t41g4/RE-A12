@@ -194,8 +194,8 @@ test("入力の形（資料29 4.2）", () => {
 });
 
 test("設定値：無い・形の違う項目は既定。規定の値は null を受ける", () => {
-  const c = mergeConfig({ resultWaitSec: 30, wifiPollSec: "x", mountMaxDevDeg: null });
-  assert.equal(c.resultWaitSec, 30);
+  const c = mergeConfig({ resultWaitSec: 45, wifiPollSec: "x", mountMaxDevDeg: null });
+  assert.equal(c.resultWaitSec, 45);
   assert.equal(c.wifiPollSec, 3);
   assert.equal(c.mountMaxDevDeg, null);
   assert.equal(mergeConfig(null).unreachableLimit, 2);

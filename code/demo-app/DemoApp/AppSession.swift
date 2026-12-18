@@ -78,6 +78,7 @@ final class AppSession: ObservableObject {
     private var expectingReservationEnd = false
     private var lastReservationId: String?
     private var forcedSettlement = Set<String>()
+    private var deadlineWatchUseId: String?
     private var dismissedUses: Set<String>
     private var cancellables = Set<AnyCancellable>()
 
@@ -424,7 +425,7 @@ final class AppSession: ObservableObject {
                 st = try await l.readStatus()
             }
         } catch {
-            // 中継できなかった：締め切り（1分30秒）まで見張りで待つ。結果はデバイスに残る
+            // 中継できなかった：締め切り（30秒）まで見張りで待つ。結果はデバイスに残る
         }
         l.disconnect()
     }
@@ -501,9 +502,29 @@ final class AppSession: ObservableObject {
         if u.isActive {
             if stage != .formReturn && stage != .returnProgress { stage = .riding }
         } else if u.isWaitingResult {
-            if !forcedSettlement.contains(u.id) { stage = .returnProgress } else { stage = .settlement }
+            if !forcedSettlement.contains(u.id) {
+                stage = .returnProgress
+                watchResultDeadline(u)
+            } else {
+                stage = .settlement
+            }
         } else if u.phase == "returned" {
             stage = .settlement
+        }
+    }
+
+    /// 結果を待つ締め切りを過ぎたら、クラウドが「届かなかった」に書き換えるのを待たずに返却完了を出す。
+    /// クラウドは締め切りを、だれかが触れたときか1分ごとの見回りで当てる（ADR-046）ため、待つと最長で締め切り＋1分かかる（12/18 に起きた）
+    private func watchResultDeadline(_ u: Use) {
+        guard let d = u.resultDeadline, deadlineWatchUseId != u.id else { return }
+        deadlineWatchUseId = u.id
+        let id = u.id
+        Task { [weak self] in
+            let wait = max(0, d.timeIntervalSinceNow) + 1
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            guard let self, self.stage == .returnProgress,
+                  let cur = self.store.use, cur.id == id, cur.isWaitingResult else { return }
+            self.showSettlementNow(id)
         }
     }
 

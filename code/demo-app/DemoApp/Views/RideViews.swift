@@ -27,7 +27,7 @@ struct ProgressScreen: View {
                     Text(session.progressNote).font(.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                 }
             } else {
-                Text("そのままお待ちください（最長1分30秒）").font(.subheadline).foregroundStyle(Theme.ink)
+                Text("そのままお待ちください（最長30秒）").font(.subheadline).foregroundStyle(Theme.ink)
                 if let d = store.use?.resultDeadline {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         Text("残り \(Clock.remaining(d.timeIntervalSince(ctx.date)))")
@@ -151,7 +151,7 @@ struct RidingView: View {
         }
     }
 
-    /// SA-12：地図を暗くして、白い3つの点を出す（HELLO CYCLING と同じ）。結果を待つ間（最長1分30秒）はこのまま
+    /// SA-12：地図を暗くして、白い3つの点を出す（HELLO CYCLING と同じ）。結果を待つ間（最長30秒。ADR-053）はこのまま
     private var returningOverlay: some View {
         ZStack {
             Color.black.opacity(0.45).ignoresSafeArea()
