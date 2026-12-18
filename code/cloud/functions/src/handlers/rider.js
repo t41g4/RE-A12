@@ -6,7 +6,7 @@ const { validate } = require("../core/validate");
 const R = require("../core/rental");
 const { decideStartAnswer, decideAnswer } = require("../core/report");
 const { cmdValue } = require("../crypto");
-const { ms } = require("../core/work");
+const { ms, iso } = require("../core/work");
 const { settle } = require("../core/settle");
 const { readDoc, queryDocs, readBundle } = require("../io/firestore");
 const { runTx, settledWork, readOwn, finish } = require("./common");
@@ -174,6 +174,25 @@ async function startReturn(deps, who, data) {
   });
 }
 
+// 5.7a -----------------------------------------------------------------------
+/**
+ * 返却のあと、結果を待つ締め切りを過ぎたらアプリが呼ぶ。期限を当てて、結果と申告の様子を返す（ADR-054）。
+ * 見回り（1分ごと）を待たずに「届かなかった」と申告を決めるため
+ */
+async function checkReturn(deps, who, data) {
+  const input = validate.checkReturn(data);
+  return runTx(deps, async (tx, k) => {
+    const u0 = await readOwn(tx, deps, "uses", input.useId, who.uid, "use_not_found");
+    const w = await settledWork(tx, deps, k, u0.vehicleId, { useIds: [u0.id] });
+    const u = w.b.uses[u0.id];
+    return finish(tx, deps, w, {
+      result: u.result ?? null,
+      report: u.report || "none",
+      reportDeadline: u.report === "open" ? iso(u.reportDeadline) : null,
+    });
+  });
+}
+
 // 5.8 ------------------------------------------------------------------------
 async function startReportAnswer(deps, who, data) {
   const input = validate.startReportAnswer(data);
@@ -197,5 +216,5 @@ async function answerReport(deps, who, data) {
 
 module.exports = {
   reserve, cancelReservation, requestRental, relayResults, reportDeviceUnreachable,
-  confirmRental, startReturn, startReportAnswer, answerReport,
+  confirmRental, startReturn, checkReturn, startReportAnswer, answerReport,
 };

@@ -67,6 +67,7 @@ struct Use: Identifiable, Equatable {
     var report: String          // none／open／answered／no_answer
     var reportDeadline: Date?
     var reportExtended: Bool
+    var reportReason: String? = nil   // moderate／not_received（ADR-049・ADR-054）
     var settlement: Settlement?
 
     var isActive: Bool { phase == "active" }

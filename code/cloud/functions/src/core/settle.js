@@ -6,7 +6,7 @@
 const { STATUS, ACTOR } = require("./codes");
 const { transition, changeMarks } = require("./transition");
 const { openTicket, setTicketReason, openOf } = require("./tickets");
-const { passed } = require("./work");
+const { passed, addSec } = require("./work");
 
 /**
  * 続けてやり取りできなかった回数を1つ増やし、上限で「デバイスの不調」の印とチケットを付ける（FR-C16、BR-20）
@@ -28,19 +28,22 @@ function countUnreachable(w, actor = ACTOR.SYSTEM, refs = {}) {
 
 /**
  * 予約・申し込みが終わったとき、確認待ちの異常判定が残っていれば要メンテにする（資料24 5.6）
- * 理由は cause で分ける：late → late_abnormal、report（中度判定のあとの申告「異常を感じた」）→ moderate_felt（ADR-049）
+ * 理由は cause で分ける：late → late_abnormal、report（中度判定のあとの申告「異常を感じた」）→ moderate_felt（ADR-049）、
+ * not_received_report（結果が続けて届かなかったあとの申告「異常を感じた」）→ not_received_felt（ADR-054）
  */
+const PENDING_KIND = Object.freeze({ report: "moderate_felt", not_received_report: "not_received_felt" });
+
 function maintFromPending(w, trigger, refs, actor = ACTOR.SYSTEM) {
   const o = w.b.ops;
   const pa = o.pendingAbnormal;
-  const kind = pa.cause === "report" ? "moderate_felt" : "late_abnormal";
+  const kind = PENDING_KIND[pa.cause] || "late_abnormal";
   const ticketId = openTicket(w, "maintenance", kind, { resultId: pa.resultId });
   transition(w, {
     from: o.status,
     to: STATUS.MAINT,
     trigger,
     actor,
-    maintReason: { kind, resultId: pa.resultId, answer: pa.cause === "report" ? "felt" : null, at: w.now },
+    maintReason: { kind, resultId: pa.resultId, answer: PENDING_KIND[pa.cause] ? "felt" : null, at: w.now },
     refs: { ...refs, resultId: pa.resultId, ticketId },
   });
   o.pendingAbnormal = null;
@@ -78,6 +81,8 @@ function settle(w) {
       u.result = "not_received";
       plan.put("uses", u);
       if (isCur && o.status === STATUS.IN_USE) {
+        // 前の利用1回の「前回の結果が届いていない」印が残っている＝2回続けて届かなかった → 返却時の申告を出す（ADR-054）
+        const repeated = !!(o.marks && o.marks.notReceived);
         transition(w, {
           from: STATUS.IN_USE,
           to: STATUS.AVAILABLE,
@@ -87,6 +92,16 @@ function settle(w) {
           addMarks: { notReceived: { since: u.resultDeadline, useId: u.id } },
           refs: { useId: u.id },
         });
+        if (repeated) {
+          u.report = "open";
+          u.reportReason = "not_received";
+          u.reportDeadline = addSec(now, w.cfg.reportAnswerSec); // 申告を出した時刻から（中度判定と同じ長さ）
+          u.reportExtended = false;
+          plan.put("answers", {
+            id: `${u.id}_report`, kind: "report", vehicleId: w.b.vehicleId, useId: u.id, requestId: null,
+            resultId: null, reason: "not_received", answer: null, shownAt: now, answeredAt: null,
+          });
+        }
       }
     }
     // ③ 申告の締め切り
@@ -95,7 +110,8 @@ function settle(w) {
       plan.put("uses", u);
       plan.merge("answers", `${u.id}_report`, { answer: "no_answer", answeredAt: u.reportDeadline });
       // 中度判定の車両は点検候補のまま（BR-03⑤。ADR-049）。チケットの理由だけ直す
-      if (o.marks.candidate) setTicketReason(w, "candidate", "moderate_no_answer");
+      // 結果が続けて届かなかったときの申告は、印を残すだけ（ADR-054）
+      if (u.reportReason !== "not_received" && o.marks.candidate) setTicketReason(w, "candidate", "moderate_no_answer");
     }
     // ④ Wi-Fi 版の利用開始
     if (u.startPending && passed(u.startDeadline, now)) {

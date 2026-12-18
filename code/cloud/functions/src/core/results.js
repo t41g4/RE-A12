@@ -205,6 +205,7 @@ function decideResult(w, ctx) {
           addMarks: add, removeMarks: remove, refs: { ...refs, ticketId },
         });
         use.report = "open";
+        use.reportReason = "moderate";
         use.reportDeadline = addSec(now, cfg.reportAnswerSec);
         use.reportExtended = false;
         plan.put("answers", {

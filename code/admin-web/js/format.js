@@ -66,6 +66,7 @@ export const LABELS = {
     moderate_felt: "中度判定", // 申告の答え（異常を感じた）は maintReasonText が足す（ADR-049）
     precheck_puncture: "貸出前の確認で「パンクしている」",
     late_abnormal: "遅れて届いた異常判定",
+    not_received_felt: "結果が2回続けて届かなかった", // 申告の答えは maintReasonText が足す（ADR-054）
   },
   // 4.6 答え
   answer: {
@@ -126,6 +127,7 @@ export const LABELS = {
     precheck_puncture: "貸出前の確認で「パンクしている」",
     precheck_abnormal: "貸出前の確認で異常判定",
     late_abnormal: "遅れて届いた異常判定",
+    not_received_felt: "結果が2回続けて届かなかった・申告：異常を感じた",
     mount: "取り付けのずれ・変わり幅が大きい",
     boot: "起動時の故障",
     unreachable: "2回続けてやり取りできなかった",

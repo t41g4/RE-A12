@@ -80,6 +80,9 @@ protocol RiderBackend: AnyObject {
     // IF-A08
     func startReturn(useId: String, method: ReturnMethod, stationId: String, reason: String?, nonce: String?) async throws -> ReturnAccepted
 
+    /// 結果を待つ締め切りを過ぎたら呼ぶ。クラウドがその場で期限を当てる（見回りを待たない。ADR-054）
+    func checkReturn(useId: String) async throws
+
     // IF-A10・A11
     func startReportAnswer(useId: String) async throws -> Date?
     func answerReport(useId: String, felt: Bool) async throws

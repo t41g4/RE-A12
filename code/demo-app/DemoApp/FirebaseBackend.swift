@@ -163,6 +163,7 @@ final class FirebaseBackend: RiderBackend {
                    report: x["report"] as? String ?? "none",
                    reportDeadline: (x["reportDeadline"] as? Timestamp)?.dateValue(),
                    reportExtended: x["reportExtended"] as? Bool ?? false,
+                   reportReason: x["reportReason"] as? String,
                    settlement: settlement)
     }
 
@@ -249,8 +250,12 @@ final class FirebaseBackend: RiderBackend {
         }
         let accepted = Clock.parseISO(r["returnAcceptedAt"] as? String) ?? Date()
         return ReturnAccepted(returnAcceptedAt: accepted,
-                              resultDeadline: Clock.parseISO(r["resultDeadline"] as? String) ?? accepted.addingTimeInterval(90),
+                              resultDeadline: Clock.parseISO(r["resultDeadline"] as? String) ?? accepted.addingTimeInterval(30),
                               settlement: settlement, returncmd: r["returncmd"] as? String)
+    }
+
+    func checkReturn(useId: String) async throws {
+        _ = try await call("checkReturn", ["useId": useId])   // 結果は見張りで受け取る
     }
 
     func startReportAnswer(useId: String) async throws -> Date? {
