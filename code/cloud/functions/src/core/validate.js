@@ -96,7 +96,8 @@ const v = {
     const d = obj(data);
     const out = { vehicleId: str(d, "vehicleId", RE.vehicleId), result: oneOf(d, "result", INSPECTION_RESULTS) };
     if (d.mountChecked !== true) precondition("mount_not_checked", "mountChecked");
-    return { ...out, mountChecked: true, memo: text(d, "memo", MAX_MEMO) };
+    // 戻したステーション（ADR-056）。あるか・表示用でないかは、読んでから確かめる（station_not_found）
+    return { ...out, mountChecked: true, stationId: str(d, "stationId", RE.stationId), memo: text(d, "memo", MAX_MEMO) };
   },
   recordCandidateInspection: (data) => {
     const d = obj(data);

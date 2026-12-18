@@ -1,9 +1,9 @@
 // SW-05 点検結果の登録（資料26 4.5、資料30 5.5）
 // モード：解除（要メンテ・点検中）／点検候補の点検（貸出できる＋点検候補）
 import { startPage, setHtml, $, $$, param, setFlash } from "../app.js";
-import { watchVehicle } from "../data.js";
-import { html, label, maintReasonText } from "../format.js";
-import { inspectMode, canOperate, checkInspection, normalizeMemo, INSPECTION_RESULTS, NEEDS_REPAIR_RESULTS, MEMO_MAX } from "../rules.js";
+import { watchVehicle, watchStations } from "../data.js";
+import { html, label, maintReasonText, stationText } from "../format.js";
+import { inspectMode, canOperate, checkInspection, normalizeMemo, returnStations, defaultReturnStation, stationMap, INSPECTION_RESULTS, NEEDS_REPAIR_RESULTS, MEMO_MAX } from "../rules.js";
 import { runCall } from "../call.js";
 import { notFound } from "../view.js";
 
@@ -25,6 +25,8 @@ startPage({
     let built = false;
     let sending = false;
     let done = false; // 登録できたあとは、見張りの知らせで描き直さない
+    let stations = null; // ステーション（null＝まだ読んでいない。ADR-056）
+    let stationTouched = false; // 人が選び直したら、見張りの知らせで選び直さない
 
     function guard(message) {
       setHtml(main, html`<div class="empty"><p>${message}</p><p><a href="${detailHref}">車両の詳細へ</a></p></div>`);
@@ -50,6 +52,10 @@ startPage({
               <label for="mountChecked"><b>センサーの取り付けを確かめた</b>
                 <small>解除のときは必須。傾き・緩みを見る。取り付けが原因の誤検知を、閾値の問題として扱わないため</small></label></div>
             <div class="field-err" id="err-mountChecked"></div>
+            <label class="f" for="stationId">戻したステーション</label>
+            <select id="stationId"></select>
+            <small class="muted" id="stationHint"></small>
+            <div class="field-err" id="err-stationId"></div>
           </div>
           <label class="f" for="memo">メモ（任意）</label>
           <textarea id="memo" maxlength="${MEMO_MAX + 100}"></textarea>
@@ -74,6 +80,7 @@ startPage({
         mode,
         result: $("input[name=result]:checked")?.value ?? null,
         mountChecked: $("#mountChecked").checked,
+        stationId: $("#stationId").value,
         memo: $("#memo").value,
       };
     }
@@ -91,6 +98,26 @@ startPage({
       $("#submit").disabled = sending || !mode || Object.keys(errs).length > 0;
       if (val.result) $("#err-result").textContent = "";
       if (val.mountChecked) $("#err-mountChecked").textContent = "";
+      if (val.stationId) $("#err-stationId").textContent = "";
+    }
+
+    /**
+     * 戻したステーションの選ぶ欄（資料26 4.5、ADR-056）。表示用でないものだけ。
+     * 最初は今のステーション（現地で直したときはそのまま押せる）。今のステーションが選べないときは空にして選んでもらう
+     */
+    function drawStations() {
+      if (!built || !v) return;
+      const sel = $("#stationId");
+      const keep = stationTouched ? sel.value : null;
+      const choices = returnStations(stations);
+      const map = stationMap(stations);
+      const want = keep ?? defaultReturnStation(v, choices);
+      setHtml(sel, html`
+        <option value="" ${want ? "" : "selected"}>${stations == null ? "読み込んでいます…" : "選んでください"}</option>
+        ${choices.map((s) => html`<option value="${s.id}" ${s.id === want ? "selected" : ""}>${stationText(s.id, map)}</option>`)}`);
+      sel.value = choices.some((s) => s.id === want) ? want : "";
+      $("#stationHint").textContent = `今のステーション：${stationText(v.stationId, map)}。拠点で直してほかのステーションへ戻したときは、戻した先を選んでください。`;
+      update();
     }
 
     function applyMode() {
@@ -98,14 +125,14 @@ startPage({
       const reason = maintReasonText(v);
       $("#title").textContent = `${v.id} の${m ? m.title : "点検結果を登録"}`;
       setHtml($("#now"), html`今の状態：<b>${label("status", v.status)}</b>${reason ? html` ／ 要メンテの理由：${reason}` : ""}${v.marks?.candidate ? html` ／ 印：${label("mark", "candidate")}` : ""}`);
-      $("#mountWrap").hidden = mode !== "resolve"; // 点検候補の点検では出さない（IF-W04 にない）
+      $("#mountWrap").hidden = mode !== "resolve"; // 点検候補の点検では出さない（IF-W04 にない。車両は動いていないのでステーションも選ばない）
       $("#submit").textContent = m ? m.button : "登録できません";
       $("#flow").textContent = {
-        resolve: "登録すると、すぐ貸出できる状態に戻ります。デバイスの記録が消えるのは待ちません。点検候補・前回の結果が届いていないの印も外れます。取り付け異常・デバイスの不調の印は残ります（デバイスの整備で外す）。",
+        resolve: "登録すると、すぐ貸出できる状態に戻り、車両のステーションが選んだステーションになります。デバイスの記録が消えるのは待ちません。点検候補・前回の結果が届いていないの印も外れます。取り付け異常・デバイスの不調の印は残ります（デバイスの整備で外す）。",
         candidate: "登録すると、点検候補の印が外れます。車両の状態は貸出できるのままです。",
       }[mode] ?? "";
       $("#flow").hidden = !mode;
-      update();
+      drawStations();
     }
 
     async function submit(e) {
@@ -113,12 +140,12 @@ startPage({
       if (sending) return;
       const val = values();
       const errs = checkInspection(val);
-      for (const f of ["result", "mountChecked", "memo"]) $(`#err-${f}`).textContent = errs[f] || "";
+      for (const f of ["result", "mountChecked", "stationId", "memo"]) $(`#err-${f}`).textContent = errs[f] || "";
       const first = Object.keys(errs)[0];
       if (first) { (first === "result" ? $("input[name=result]") : $(`#${first}`)).focus(); return; }
       const m = MODE[mode];
       const input = { vehicleId: id, result: val.result, memo: normalizeMemo(val.memo) };
-      if (mode === "resolve") input.mountChecked = true;
+      if (mode === "resolve") Object.assign(input, { mountChecked: true, stationId: val.stationId });
       sending = true;
       $("#err").textContent = "";
       const r = await runCall(be, $("#submit"), m.fn, input);
@@ -142,6 +169,7 @@ startPage({
       if (!built) {
         if (!mode) { guard(`この車両は今、この操作ができません（今の状態：${label("status", v.status)}）`); return; }
         build();
+        $("#stationId").addEventListener("change", () => { stationTouched = true; });
         applyMode();
         return;
       }
@@ -153,6 +181,7 @@ startPage({
     }
 
     track(watchVehicle(be, id, (doc) => { stale.ok(); onVehicle(doc); }, (e) => stale.fail(e)));
+    track(watchStations(be, (rows) => { stations = rows; if (!done) drawStations(); }, (e) => stale.fail(e)));
     ctx.onUserChange = () => onVehicle(v);
   },
 });

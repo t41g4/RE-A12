@@ -34,8 +34,8 @@ test("E7：点検中にする → 解除 → すぐ貸出できる。点検結�
   assert.equal(W.openTickets("V-0001")[0].state, "working");
   assert.deepEqual(await call(fn.startInspection, W.staff, { vehicleId: "V-0001" }), { status: "inspecting" }, "2回目は何もしない");
 
-  await assert.rejects(call(fn.resolveInspection, W.staff, { vehicleId: "V-0001", result: "puncture", memo: "" }), { reason: "mount_not_checked", field: "mountChecked" });
-  const r = await call(fn.resolveInspection, W.staff, { vehicleId: "V-0001", result: "puncture", mountChecked: true, memo: "  前輪を交換  " });
+  await assert.rejects(call(fn.resolveInspection, W.staff, { vehicleId: "V-0001", result: "puncture", stationId: "ST-01", memo: "" }), { reason: "mount_not_checked", field: "mountChecked" });
+  const r = await call(fn.resolveInspection, W.staff, { vehicleId: "V-0001", result: "puncture", mountChecked: true, stationId: "ST-01", memo: "  前輪を交換  " });
   assert.deepEqual(r, { status: "available" });
   const o = W.ops("V-0001");
   assert.equal(o.status, "available");
@@ -43,7 +43,7 @@ test("E7：点検中にする → 解除 → すぐ貸出できる。点検結�
   assert.equal(o.lastInspection.byName, "整備A");
   assert.ok(o.lastResolvedAt);
   const ins = W.db.all("inspections")[0];
-  assert.deepEqual([ins.kind, ins.result, ins.falseAlarm, ins.memo, ins.by.uid, ins.by.name], ["resolve", "puncture", false, "前輪を交換", "staff-1", "整備A"]);
+  assert.deepEqual([ins.kind, ins.result, ins.falseAlarm, ins.stationId, ins.memo, ins.by.uid, ins.by.name], ["resolve", "puncture", false, "ST-01", "前輪を交換", "staff-1", "整備A"]);
   assert.equal(ins.ticketIds.length, 1);
   const tk = W.tickets("V-0001")[0];
   assert.deepEqual([tk.state, tk.closeReason, tk.closedBy.name, tk.refs.inspectionId], ["closed", "resolved", "整備A", ins.id]);
@@ -52,14 +52,42 @@ test("E7：点検中にする → 解除 → すぐ貸出できる。点検結�
   // 利用者の操作は uid を残さない（N-E5）
   assert.ok(W.events("V-0001").filter((e) => e.actor.kind === "rider").every((e) => e.actor.uid === null));
   // 2回目の解除は not_allowed_state（2人目の入力を黙って捨てない）
-  await assert.rejects(call(fn.resolveInspection, W.staff, { vehicleId: "V-0001", result: "puncture", mountChecked: true, memo: "" }), { reason: "not_allowed_state" });
+  await assert.rejects(call(fn.resolveInspection, W.staff, { vehicleId: "V-0001", result: "puncture", mountChecked: true, stationId: "ST-01", memo: "" }), { reason: "not_allowed_state" });
   checkConsistent(W);
+});
+
+test("解除で戻したステーション（ADR-056）：車両の stationId が変わり、点検結果に残る。表示用・ないステーションは station_not_found", async () => {
+  const W = makeWorld();
+  const { fn, call } = W;
+  await toMaint(W); // ST-01 に返却した
+  await call(fn.startInspection, W.staff, { vehicleId: "V-0001" }); // 拠点へ運んだ
+  assert.equal(W.ops("V-0001").stationId, "ST-01");
+
+  // 入力の形：なし・形が違う → bad_input
+  await assert.rejects(call(fn.resolveInspection, W.staff, { vehicleId: "V-0001", result: "puncture", mountChecked: true, memo: "" }), { reason: "bad_input", field: "stationId" });
+  await assert.rejects(call(fn.resolveInspection, W.staff, { vehicleId: "V-0001", result: "puncture", mountChecked: true, stationId: "駅前", memo: "" }), { reason: "bad_input", field: "stationId" });
+  // ない・表示用 → not-found（station_not_found）。何も書かない
+  await assert.rejects(call(fn.resolveInspection, W.staff, { vehicleId: "V-0001", result: "puncture", mountChecked: true, stationId: "ST-99", memo: "" }), { code: "not-found", reason: "station_not_found" });
+  await assert.rejects(call(fn.resolveInspection, W.staff, { vehicleId: "V-0001", result: "puncture", mountChecked: true, stationId: "ST-03", memo: "" }), { code: "not-found", reason: "station_not_found" });
+  assert.equal(W.ops("V-0001").status, "inspecting");
+  assert.equal(W.db.all("inspections").length, 0);
+
+  // 別のステーションへ戻して解除
+  await call(fn.resolveInspection, W.staff, { vehicleId: "V-0001", result: "puncture", mountChecked: true, stationId: "ST-02", memo: "" });
+  assert.equal(W.ops("V-0001").stationId, "ST-02");
+  assert.equal(W.veh("V-0001").stationId, "ST-02", "利用者用の文書（マップ）にも写す");
+  assert.equal(W.veh("V-0001").rentable, true);
+  assert.equal(W.db.all("inspections")[0].stationId, "ST-02");
+  checkConsistent(W);
+
+  // 状態が合わないときは、ステーションより先に not_allowed_state（資料29 5.11 の順）
+  await assert.rejects(call(fn.resolveInspection, W.staff, { vehicleId: "V-0001", result: "puncture", mountChecked: true, stationId: "ST-99", memo: "" }), { reason: "not_allowed_state" });
 });
 
 test("誤検知の記録：点検結果「誤検知」で falseAlarm が付く。解除より前の利用の結果は記録だけ", async () => {
   const W = makeWorld();
   const useId = await toMaint(W);
-  await W.call(W.fn.resolveInspection, W.staff, { vehicleId: "V-0001", result: "false_alarm", mountChecked: true, memo: "" });
+  await W.call(W.fn.resolveInspection, W.staff, { vehicleId: "V-0001", result: "false_alarm", mountChecked: true, stationId: "ST-01", memo: "" });
   assert.equal(W.db.all("inspections")[0].falseAlarm, true);
   // 同じ利用1回の別の結果（通し番号が違う）が今ごろ届いても、直した車両をまた止めない（K-074）
   W.advance(60);
@@ -78,6 +106,7 @@ test("点検候補の点検結果・デバイスの整備（取り付け直し�
   const r = await call(fn.recordCandidateInspection, W.staff, { vehicleId: "V-0001", result: "no_issue", memo: "" });
   assert.deepEqual(r, { status: "available" });
   assert.deepEqual(W.ops("V-0001").markList, []);
+  assert.equal(W.db.all("inspections")[0].stationId, null, "点検候補の点検ではステーションを選ばない（ADR-056）");
   assert.equal(W.openTickets("V-0001").length, 0);
 
   // デバイスの不調を付けてから交換

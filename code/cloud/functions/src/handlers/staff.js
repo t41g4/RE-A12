@@ -19,7 +19,8 @@ async function resolveInspection(deps, who, data) {
   const input = validate.resolveInspection(data);
   return runTx(deps, async (tx, k) => {
     const w = await settledWork(tx, deps, k, input.vehicleId, {});
-    return finish(tx, deps, w, S.decideResolve(w, who, input));
+    const station = await readDoc(tx, deps.db, "stations", input.stationId); // ADR-056
+    return finish(tx, deps, w, S.decideResolve(w, who, input, station));
   });
 }
 

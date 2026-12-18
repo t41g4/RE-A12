@@ -508,6 +508,9 @@ final class DemoBackend: RiderBackend {
             Station(id: "ST-01", name: "デモ駅前", lat: c.latitude + 0.00025, lng: c.longitude + 0.0002, dummy: false),
             Station(id: "ST-02", name: "デモ公園", lat: c.latitude + 0.0035, lng: c.longitude + 0.004, dummy: false),
             Station(id: "ST-03", name: "デモ図書館", lat: c.latitude - 0.003, lng: c.longitude + 0.005, dummy: true),
+            // 解除で戻すステーションを選ぶ意味が見えるように足した（T62、ADR-056。code/cloud/seed/mvp.example.json と同じ名前）
+            Station(id: "ST-04", name: "デモ商店街", lat: c.latitude - 0.002, lng: c.longitude - 0.004, dummy: false),
+            Station(id: "ST-05", name: "デモ大学前", lat: c.latitude + 0.005, lng: c.longitude - 0.002, dummy: false),
         ]
     }
 
