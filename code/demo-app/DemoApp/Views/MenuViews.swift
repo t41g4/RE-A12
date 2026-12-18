@@ -18,6 +18,18 @@ struct MenuSheet: View {
                         }
                     }
                 }
+                if session.store.use?.isActive == true {
+                    Section {
+                        Button {
+                            session.showMenu = false
+                            session.openFormReturn()
+                        } label: {
+                            Label("返却できないとき", systemImage: "exclamationmark.bubble")
+                        }
+                    } footer: {
+                        Text("位置情報や通信のエラーで返却できないときに、フォームで返却を頼めます（SA-13）")
+                    }
+                }
                 if let demo = session.demo {
                     Section {
                         NavigationLink {

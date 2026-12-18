@@ -31,7 +31,7 @@ struct RootView: View {
             case .rentalProgress: ProgressScreen(kind: .rental)
             case .precheck: PrecheckView()
             case .riding: RidingView()
-            case .returnProgress: ProgressScreen(kind: .ret)
+            case .returnProgress: RidingView()   // SA-12 は利用中の画面の上に重ねる（資料38 4.12）
             case .formReturn: FormReturnView()
             case .settlement: SettlementView()
             }

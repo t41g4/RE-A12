@@ -170,6 +170,18 @@ enum Clock {
         return String(format: "%02d:%02d", s / 60, s % 60)
     }
 
+    /// 「00:24」（時:分。利用中のカード）
+    static func hhmm(_ t: TimeInterval) -> String {
+        let s = max(Int(t), 0)
+        return String(format: "%02d:%02d", s / 3600, (s % 3600) / 60)
+    }
+
+    /// 「00:23:54」（時:分:秒。返却完了）
+    static func hhmmss(_ t: TimeInterval) -> String {
+        let s = max(Int(t), 0)
+        return String(format: "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+    }
+
     static func remaining(_ t: TimeInterval) -> String {
         let s = max(Int(t.rounded(.up)), 0)
         return String(format: "%d:%02d", s / 60, s % 60)
@@ -184,4 +196,15 @@ enum Clock {
         f.formatOptions = [.withInternetDateTime]
         return f.date(from: s)
     }
+}
+
+// MARK: - 返却予約（模擬。アプリの中だけ。資料38 4.19）
+
+/// 返却予約。クラウドには送らない（返却予約はこのシステムの範囲の外。見た目と流れだけまねる）
+struct ReturnReservation: Codable, Equatable {
+    var stationId: String
+    var expiresAt: Date
+
+    /// 返却予約の有効時間（HELLO CYCLING の画面で、予約した時刻の30分後まで【事実：画面】）
+    static let validFor: TimeInterval = 30 * 60
 }

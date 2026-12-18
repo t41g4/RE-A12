@@ -11,6 +11,8 @@ struct StationSheet: View {
     @EnvironmentObject var store: DataStore
     let station: Station
     @State private var tab = 0
+    @State private var askReturn = false
+    @State private var returnDone = false
 
     var body: some View {
         let list = store.vehicles(at: station.id)
@@ -42,10 +44,7 @@ struct StationSheet: View {
                     }
                     .font(.subheadline)
 
-                    Text("このステーションで返却予約する")   // 見た目だけ
-                        .font(.headline).foregroundStyle(Theme.gray)
-                        .frame(maxWidth: .infinity, minHeight: 54)
-                        .background(Capsule().fill(Theme.line))
+                    returnReserveButton
                 }
                 .padding(20)
 
@@ -71,6 +70,31 @@ struct StationSheet: View {
         .sheet(item: $session.reserveTarget) { v in
             ReserveSheet(vehicle: v, station: station)
         }
+        // 返却予約（SA-18。HELLO CYCLING と同じ文言。資料38 4.19）
+        .alert("\(station.name)に返却予約します。よろしいですか？", isPresented: $askReturn) {
+            Button("キャンセル", role: .cancel) {}
+            Button("OK") {
+                session.reserveReturn(at: station)
+                returnDone = true
+            }
+        }
+        .alert("返却ステーションを予約しました。ステーションに到着後返却操作を行ってください。", isPresented: $returnDone) {
+            Button("OK") {}
+        }
+    }
+
+    /// 「このステーションで返却予約する」：予約中か利用中のときだけ押せる（ダミーのステーションは押せない）
+    private var returnReserveButton: some View {
+        let reservedHere = session.returnReservation(at: Date())?.stationId == station.id
+        let enabled = session.canReserveReturn && !station.dummy && !reservedHere
+        return Button { askReturn = true } label: {
+            Text(reservedHere ? "このステーションに返却予約しています" : "このステーションで返却予約する")
+                .font(.headline)
+                .foregroundStyle(enabled ? Theme.ink : Theme.gray)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .background(Capsule().fill(enabled ? Theme.yellow : Theme.line))
+        }
+        .disabled(!enabled)
     }
 
     /// 台数の帯：左に「利用可能 ◯台 ┊ 電動 非対応」、右に「返却可能 ◯台」（HELLO CYCLING と同じ並び）

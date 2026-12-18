@@ -4,6 +4,7 @@
 // SA-11〜SA-15 は HELLO CYCLING の画面をまだ確かめていないため、予約中のカードの形から推測した【仮】（資料38 1章 No.5）。
 
 import SwiftUI
+import UIKit
 import MapKit
 import CoreLocation
 
@@ -26,7 +27,7 @@ struct ProgressScreen: View {
                     Text(session.progressNote).font(.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                 }
             } else {
-                Text("そのままお待ちください（最長1分30秒）").font(.subheadline).foregroundStyle(Theme.ink)
+                Text("そのままお待ちください（最長30秒）").font(.subheadline).foregroundStyle(Theme.ink)
                 if let d = store.use?.resultDeadline {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         Text("残り \(Clock.remaining(d.timeIntervalSince(ctx.date)))")
@@ -113,87 +114,166 @@ struct PrecheckView: View {
     }
 }
 
-/// SA-11 利用中【仮】
+/// SA-11 利用中・SA-12 返却の処理中（資料38 4.11・4.12）。
+/// HELLO CYCLING の利用中の画面と同じ形：地図の上に SOS（見た目だけ）と右のボタン、下に利用中のカード（12/18 に画面を確かめた）
 struct RidingView: View {
     @EnvironmentObject var session: AppSession
     @EnvironmentObject var store: DataStore
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var askReturn = false
 
+    private var returning: Bool { session.stage == .returnProgress }
+
     var body: some View {
-        ZStack(alignment: .bottom) {
-            StationMap(position: $position).ignoresSafeArea()
-            VStack {
-                HStack {
-                    DemoBadge()
-                    Spacer()
-                }
-                .padding(.horizontal, 16).padding(.top, 8)
+        ZStack {
+            StationMap(position: $position) { st in session.selectedStation = st }
+                .ignoresSafeArea()
+            VStack(spacing: 0) {
+                MapTopControls(position: $position, showSOS: true)
                 Spacer()
+                if let u = store.use {
+                    card(u)
+                } else {
+                    ProgressView().padding(40)
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Color.white))
+                        .padding(.bottom, 80)
+                }
             }
-            if let u = store.use, u.isActive {
-                card(u)
-            } else {
-                ProgressView().padding(40).background(RoundedRectangle(cornerRadius: 16).fill(Color.white))
-                    .padding(.bottom, 80)
-            }
+            if returning { returningOverlay }
         }
-        .alert("鍵を掛けて返却しますか？", isPresented: $askReturn) {
+        .stationSheet()
+        .sheet(isPresented: $session.showMenu) { MenuSheet() }
+        .alert("車両を返却しますか？", isPresented: $askReturn) {
             Button("キャンセル", role: .cancel) {}
-            Button("返却する") { session.startReturn() }
+            Button("OK") { session.startReturn() }
         } message: {
-            Text("ステーションの中に自転車を止め、鍵を掛けてから返却してください。")
+            Text("ステーションに止めて鍵を掛けてから返却してください。返却に何度も失敗する場合は、メニューの「返却できないとき」から返却を頼めます。")
+        }
+    }
+
+    /// SA-12：地図を暗くして、白い3つの点を出す（HELLO CYCLING と同じ）。結果を待つ間（最長30秒。ADR-053）はこのまま
+    private var returningOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea()
+            VStack(spacing: 16) {
+                LoadingDots()
+                Text("返却の処理中です").font(.headline).foregroundStyle(.white)
+                if let d = store.use?.resultDeadline {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        Text("そのままお待ちください（残り \(Clock.remaining(d.timeIntervalSince(ctx.date)))）")
+                            .font(.subheadline.monospacedDigit()).foregroundStyle(.white.opacity(0.9))
+                    }
+                }
+                Text("アプリを閉じたり、ほかのアプリに切り替えたりしないでください")
+                    .font(.footnote).foregroundStyle(.white.opacity(0.85))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
+            }
         }
     }
 
     private func card(_ u: Use) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Capsule().fill(Theme.line).frame(width: 44, height: 5).frame(maxWidth: .infinity)
-            HStack(spacing: 14) {
-                BikeIcon(size: 56)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("ご利用中")
+        VStack(alignment: .leading, spacing: 0) {
+            Capsule().fill(Theme.line).frame(width: 44, height: 5).frame(maxWidth: .infinity).padding(.top, 8)
+            HStack(spacing: 18) {
+                BikeIcon(size: 64)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("利用中")
                         .font(.headline).foregroundStyle(.white)
-                        .padding(.horizontal, 14).padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Theme.navy))
+                        .padding(.horizontal, 14).padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Theme.green))
                     Text(store.vehicle(u.vehicleId)?.name ?? u.vehicleId)
-                        .font(.system(size: 30, weight: .bold)).foregroundStyle(Theme.ink)
+                        .font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.ink)
                 }
                 Spacer()
-                BatteryIcon()
+                BatteryIcon().padding(.top, 50)
             }
+            .padding(.horizontal, 20).padding(.vertical, 14)
+
+            Divider().padding(.horizontal, 20)
+
+            // 利用時間（時:分）と料金の目安（デモ）
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                let sec = ctx.date.timeIntervalSince(u.startedAt)
-                VStack(spacing: 6) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("利用時間").font(.subheadline).foregroundStyle(Theme.gray)
-                        Spacer()
-                        Text(Clock.elapsed(sec)).font(.system(size: 40, weight: .bold).monospacedDigit())
+                let sec = (u.returnAcceptedAt ?? ctx.date).timeIntervalSince(u.startedAt)
+                HStack(spacing: 0) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "clock").font(.title).foregroundStyle(Theme.gray)
+                        Text(Clock.hhmm(sec)).font(.system(size: 30, weight: .bold).monospacedDigit())
                     }
-                    HStack {
-                        Text("料金の目安（デモ）").font(.subheadline).foregroundStyle(Theme.gray)
-                        Spacer()
-                        Text("¥\(Fare.yen(minutes: Int((sec / 60).rounded(.up))))").font(.title3.weight(.bold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 12) {
+                        Image(systemName: "yensign.circle.fill").font(.title).foregroundStyle(Theme.gray)
+                        Text("\(Fare.yen(minutes: Int((sec / 60).rounded(.up))))")
+                            .font(.system(size: 30, weight: .bold).monospacedDigit())
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .foregroundStyle(Theme.ink)
             }
-            Text("\(Clock.hm.string(from: u.startedAt)) から利用中です。ステーションに止めて鍵を掛けてから返却してください。")
-                .font(.footnote).foregroundStyle(Theme.ink)
-            Button("返却する") { askReturn = true }
+            .padding(.horizontal, 20).padding(.vertical, 14)
+
+            DashedLine()
+                .stroke(Theme.line, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                .frame(height: 2)
+                .padding(.horizontal, 20)
+
+            ReturnReservationRow()
+                .padding(.horizontal, 20).padding(.vertical, 14)
+
+            HStack(spacing: 14) {
+                Button { askReturn = true } label: {
+                    Label("返却", systemImage: "arrow.clockwise")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 140, height: 58)
+                        .background(Capsule().stroke(Theme.line, lineWidth: 2))
+                }
+                // 解錠（一時的に止めたあとに鍵を開ける）は、MVP にロックがないので見た目だけ
+                Button { session.toast = "デモでは使えません（ロックがないため）" } label: {
+                    Label("解錠", systemImage: "lock.fill")
+                }
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(session.busy)
-            Button("返却できないとき") { session.openFormReturn() }
-                .font(.subheadline).foregroundStyle(Theme.link)
-                .frame(maxWidth: .infinity)
+            }
+            .disabled(session.busy || returning || !u.isActive)
+            .padding(.horizontal, 20).padding(.vertical, 14)
         }
-        .padding(20)
         .background(
             UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)
                 .fill(Color.white)
                 .shadow(color: .black.opacity(0.15), radius: 8, y: -2)
                 .ignoresSafeArea(edges: .bottom)
         )
+    }
+}
+
+/// 横の点線
+struct DashedLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return p
+    }
+}
+
+/// 白い3つの点が順に跳ねる待ちの印（SA-12）
+struct LoadingDots: View {
+    @State private var phase = 0
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(0..<3, id: \.self) { i in
+                Circle().fill(Color.white).frame(width: 18, height: 18)
+                    .offset(y: phase == i ? -8 : 0)
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 260_000_000)
+                withAnimation(.easeInOut(duration: 0.2)) { phase = (phase + 1) % 3 }
+            }
+        }
+        .accessibilityLabel("処理中")
     }
 }
 
@@ -253,56 +333,102 @@ struct FormReturnView: View {
     }
 }
 
-/// SA-14 返却完了・精算【仮】（資料38 4.14）と、その上の SA-15 返却時の申告
+/// SA-14 返却完了・精算（資料38 4.14）と、その中の SA-15 返却時の申告。
+/// HELLO CYCLING の返却完了と同じ形：下からのシートに「返却完了」、ご利用時間・お支払い金額、絵（自作）
 struct SettlementView: View {
     @EnvironmentObject var session: AppSession
     @EnvironmentObject var store: DataStore
+    @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
 
     var body: some View {
         let u = store.use
-        let minutes = u?.settlement?.minutes ?? 0
+        let seconds = u.map { ($0.returnAcceptedAt ?? Date()).timeIntervalSince($0.startedAt) } ?? 0
+        let minutes = u?.settlement?.minutes ?? max(1, Int((seconds / 60).rounded(.up)))
         let yen = u?.settlement?.yen ?? Fare.yen(minutes: minutes)
-        VStack(spacing: 0) {
-            HStack { DemoBadge(); Spacer() }.padding(.horizontal, 20).padding(.vertical, 10)
-            ScrollView {
-                VStack(spacing: 18) {
-                    if let u { ReportCard(use: u) }
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 64)).foregroundStyle(Theme.yellow)
-                        .padding(.top, 8)
-                    Text("返却が完了しました").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
-                    VStack(spacing: 0) {
-                        row("車両", u.flatMap { store.vehicle($0.vehicleId)?.name } ?? u?.vehicleId ?? "—")
-                        Divider()
-                        row("利用時間", "\(minutes)分")
-                        Divider()
-                        row("利用料金（デモ）", "¥\(yen)")
+        ZStack(alignment: .top) {
+            StationMap(position: $position)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            Color.black.opacity(0.25).ignoresSafeArea()
+            VStack(spacing: 0) {
+                Spacer().frame(height: 40)
+                VStack(spacing: 0) {
+                    Capsule().fill(Theme.line).frame(width: 44, height: 5).padding(.top, 8)
+                    ZStack {
+                        Text("返却完了").font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
+                        HStack {
+                            DemoBadge()
+                            Spacer()
+                            Button { session.closeSettlement() } label: {
+                                Image(systemName: "chevron.down")
+                                    .font(.title2.weight(.semibold))
+                                    .foregroundStyle(Theme.ink)
+                                    .frame(width: 44, height: 44)
+                            }
+                            .accessibilityLabel("閉じる")
+                        }
                     }
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.white))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1.5))
-                    Text("※デモのため請求はありません").font(.footnote).foregroundStyle(Theme.gray)
-                    Text("ご利用ありがとうございました").font(.subheadline).foregroundStyle(Theme.ink)
-                }
-                .padding(20)
-            }
-            Button("閉じる") { session.closeSettlement() }
-                .buttonStyle(PrimaryButtonStyle())
-                .padding(20)
-        }
-        .background(Theme.paper)
-    }
+                    .padding(.horizontal, 20).padding(.vertical, 10)
 
-    private func row(_ title: String, _ value: String) -> some View {
-        HStack {
-            Text(title).foregroundStyle(Theme.gray)
-            Spacer()
-            Text(value).font(.headline).foregroundStyle(Theme.ink)
+                    ScrollView {
+                        VStack(spacing: 24) {
+                            Text("ご利用ありがとうございました")
+                                .font(.title.weight(.bold)).foregroundStyle(Theme.ink)
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 16) {
+                                GridRow {
+                                    Text("ご利用時間").font(.headline).gridColumnAlignment(.trailing)
+                                    Image(systemName: "clock").font(.largeTitle).foregroundStyle(Theme.gray)
+                                    Text(Clock.hhmmss(seconds)).font(.system(size: 30, weight: .semibold).monospacedDigit())
+                                }
+                                GridRow {
+                                    Text("お支払い金額").font(.headline)
+                                    Image(systemName: "yensign.circle.fill").font(.largeTitle).foregroundStyle(Theme.gray)
+                                    Text("\(yen)").font(.system(size: 30, weight: .semibold).monospacedDigit())
+                                }
+                            }
+                            .foregroundStyle(Theme.ink)
+
+                            // SA-15：中度判定のときだけクラウドが出す（ADR-049）
+                            if let u { ReportCard(use: u) }
+
+                            ReturnIllustration()
+                                .frame(maxWidth: 320)
+                                .padding(.top, 10)
+
+                            Text("デモのため、請求と利用履歴はありません。")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                .padding(.top, 10)
+                        }
+                        .padding(20)
+                    }
+                }
+                .background(
+                    UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28)
+                        .fill(Color.white)
+                        .ignoresSafeArea(edges: .bottom)
+                )
+            }
         }
-        .padding(16)
     }
 }
 
-/// SA-15 返却時の申告（資料38 4.16。問いは案B）。帯を開いたときを「操作を始めた」とする【仮】
+/// 返却完了の絵。アプリに入れた `return-complete.png`（自作。code/demo-app/tools/make_return_illustration.py）。
+/// HELLO CYCLING の絵は使わない（他社の絵。資料38 1章 No.1）。なければ自転車のアイコン
+struct ReturnIllustration: View {
+    var body: some View {
+        if let url = Bundle.main.url(forResource: "return-complete", withExtension: "png"),
+           let img = UIImage(contentsOfFile: url.path) {
+            Image(uiImage: img).resizable().scaledToFit()
+        } else {
+            Image(systemName: "bicycle.circle")
+                .font(.system(size: 120, weight: .light))
+                .foregroundStyle(Theme.yellow)
+        }
+    }
+}
+
+/// SA-15 返却時の申告（資料38 4.16。問いは案A。中度判定のときだけ出る）。帯を開いたときを「操作を始めた」とする【仮】
 struct ReportCard: View {
     @EnvironmentObject var session: AppSession
     let use: Use

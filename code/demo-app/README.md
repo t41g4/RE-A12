@@ -17,7 +17,7 @@ HELLO CYCLING のアプリの流れを参考にした独自のデモで、運営
    - Action：**Reference files in place**（写しを作らない。こうすると `git pull` だけで直しが Xcode に届く。写しを作ると、リポジトリを新しくしても Xcode の中は古いまま）
    - Groups：Create folders
    - Targets：**アプリのターゲットにチェック**
-   - 入れたら TARGETS → Build Phases → **Compile Sources に `.swift` が12個あるか**、**Copy Bundle Resources に `station-ST-01.jpg` などがあるか**確かめる。ターゲットに入っていないとビルドは通るが中身が空のアプリになり、iPhone に入れるときに「not a valid bundle」「main executable could not be determined」で止まる
+   - 入れたら TARGETS → Build Phases → **Compile Sources に `.swift` が12個あるか**、**Copy Bundle Resources に `station-ST-01.jpg` などと `return-complete.png` があるか**確かめる。ターゲットに入っていないとビルドは通るが中身が空のアプリになり、iPhone に入れるときに「not a valid bundle」「main executable could not be determined」で止まる
 5. TARGETS →
    - General → Minimum Deployments：iOS 17.0
    - Info → + で次の2つを足す（値は日本語の説明文）
@@ -42,7 +42,7 @@ HELLO CYCLING のアプリの流れを参考にした独自のデモで、運営
 | 通信の道 | V-0001 を BLE 版（スマホで中継。偽のデバイス）か Wi-Fi 版（デバイスが直接送る）にする |
 | 次の返却で、デバイスが出す判定 | 正常／中度判定（空気がはっきり抜けた疑い）／異常判定（重度パンクの疑い） |
 | 次の返却で、結果が届かない | BLE 版：返却のときにつながらない。Wi-Fi 版：送れない。結果はデバイスに残り、次の貸出で届く |
-| 待ち時間を短くする | 結果を待つ 90秒→15秒、申告の締め切り 90秒→30秒、延長 120秒→30秒 |
+| 待ち時間を短くする | 結果を待つ 30秒→10秒、申告の締め切り 90秒→30秒、延長 120秒→30秒 |
 | 返却の位置の確かめを飛ばす | 屋内で試すとき |
 | 「前回の結果が届いていない」印を付ける | 予約すると予約中の通知が出る |
 | 点検して解除したことにする | 要メンテになった V-0001 を貸出できるに戻す（管理Web の代わり） |
@@ -116,6 +116,8 @@ HELLO CYCLING のアプリの流れを参考にした独自のデモで、運営
 | `Views/MenuViews.swift` | SA-16 メニュー、デモの操作 |
 | `StationPhotos/station-<番号>.jpg` | ステーションのシートの上に出す画像（デモ用の絵）。写真に差し替えるときは同じ名前で置く |
 | `../tools/make_station_photos.py` | デモ用の絵を作る（`pip install cairocffi pillow`、`python3 code/demo-app/tools/make_station_photos.py code/demo-app/DemoApp/StationPhotos`） |
+| `Illustrations/return-complete.png` | 返却完了の画面（SA-14）の絵。自作（HELLO CYCLING の絵は使わない） |
+| `../tools/make_return_illustration.py` | 返却完了の絵を作る（`python3 code/demo-app/tools/make_return_illustration.py code/demo-app/DemoApp/Illustrations/return-complete.png`） |
 
 ## 6. まだのこと
 

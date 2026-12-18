@@ -50,7 +50,7 @@ const ALLOWED_TRANSITIONS = Object.freeze([
 
 // 設定値（config/system）の既定。文書がない・項目がないときに使う（資料29 4.7）
 const CONFIG_DEFAULTS = Object.freeze({
-  resultWaitSec: 90,
+  resultWaitSec: 30, // 12/18 に 90 から縮めた（ADR-053）
   reportAnswerSec: 90,
   reportExtendSec: 120,
   reservationSec: 600,

@@ -42,7 +42,7 @@ final class DemoSettings: ObservableObject {
     @Published var verdict: Verdict = .normal
     /// 次の返却で、結果が届かない（BLE 版：返却のときにつながらない／Wi-Fi 版：結果を送れない）
     @Published var loseNextResult = false
-    /// 待ち時間を短くする（結果を待つ 90秒→15秒、申告 90秒→30秒、延長 120秒→30秒）
+    /// 待ち時間を短くする（結果を待つ 30秒→10秒、申告 90秒→30秒、延長 120秒→30秒）
     @Published var shortWaits = false
     /// 返却の位置の確かめを飛ばす（屋内で試すとき）
     @Published var skipLocationCheck = false
@@ -96,7 +96,7 @@ final class DemoBackend: RiderBackend {
 
     static let realVehicleId = "V-0001"
 
-    private var resultWait: TimeInterval { settings.shortWaits ? 15 : 90 }
+    private var resultWait: TimeInterval { settings.shortWaits ? 10 : 30 }   // 資料24 の結果を待つ時間（ADR-053）
     private var reportWait: TimeInterval { settings.shortWaits ? 30 : 90 }
     private var reportExtend: TimeInterval { settings.shortWaits ? 30 : 120 }
     private let reservationTTL: TimeInterval = 600
