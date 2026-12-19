@@ -13,7 +13,7 @@ const { runTx, settledWork, readOwn, finish } = require("./common");
 const { RejectError, preParse, idFor, acceptDecide, recordReject } = require("./accept");
 const { badInput, precondition, notFound } = require("../errors");
 
-/** 同じ人のほかの有効な予約・利用中の利用1回を探す（1人1台【仮】T38） */
+/** 同じ人のほかの有効な予約・利用中の利用1回を探す（1人1台。ADR-070） */
 async function activeOf(tx, deps, uid, now) {
   const db = deps.db;
   const res = (await queryDocs(tx, db.collection("reservations").where("uid", "==", uid).where("status", "==", "active")))
